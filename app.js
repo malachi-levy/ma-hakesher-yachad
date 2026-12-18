@@ -1536,8 +1536,8 @@ function initBrowserApp() {
 
   function renderDiscussionWorkspace() {
     setText('discuss-board-title-display', discussion.title);
-    $('discuss-timer').textContent = formatDuration(discussion.elapsedSeconds);
-    $('btn-discuss-timer-toggle').textContent = discussion.timerRunning ? 'השהה' : 'המשך';
+    setText('discuss-timer', formatDuration(discussion.elapsedSeconds));
+    setText('btn-discuss-timer-toggle', discussion.timerRunning ? 'השהה' : 'המשך');
     $('btn-discuss-undo').disabled = discussion.undoStack.length === 0 || isLiveMode();
     const shuffleBtn = $('btn-discuss-shuffle');
     if (shuffleBtn) shuffleBtn.disabled = isLiveMode();
@@ -1809,6 +1809,8 @@ function initBrowserApp() {
     const openBtn = $('btn-open-live-room');
     if (!openBtn) return;
     const active = isLiveMode();
+    const panel = $('live-room-panel');
+    if (panel) panel.hidden = !active;
     openBtn.hidden = active;
     const topBtn = $('btn-open-live-room-top');
     if (topBtn) topBtn.hidden = active;
@@ -3050,20 +3052,20 @@ function initBrowserApp() {
     });
 
     // Discussion workspace events
-    $('btn-discuss-timer-toggle').addEventListener('click', () => {
+    $('btn-discuss-timer-toggle')?.addEventListener('click', () => {
       discussion.timerRunning = !discussion.timerRunning;
       syncTimerLoops();
       renderDiscussionWorkspace();
     });
 
-    $('btn-discuss-timer-reset').addEventListener('click', () => {
+    $('btn-discuss-timer-reset')?.addEventListener('click', () => {
       discussion.elapsedSeconds = 0;
       persistDiscussionState({ syncUrlIfDiscussHash: false });
-      $('discuss-timer').textContent = '00:00';
+      setText('discuss-timer', '00:00');
       showToast('טיימר הסשן אופס.');
     });
 
-    $('btn-discuss-finish').addEventListener('click', () => {
+    $('btn-discuss-finish')?.addEventListener('click', () => {
       renderDiscussionSummaryModal();
       openModal('modal-discuss-summary');
     });
@@ -3140,7 +3142,7 @@ function initBrowserApp() {
       showToast('הסימונים שלך נוקו.');
     });
 
-    $('btn-discuss-clear-all').addEventListener('click', () => {
+    $('btn-discuss-clear-all')?.addEventListener('click', () => {
       if (isLiveMode()) {
         showToast('בחדר חי אפשר לנקות רק את הסימונים שלך.', 'warn');
         return;
@@ -3170,9 +3172,9 @@ function initBrowserApp() {
       renderDiscussionGrid();
     });
 
-    $('btn-discuss-share').addEventListener('click', shareDiscussionUrl);
+    $('btn-discuss-share')?.addEventListener('click', shareDiscussionUrl);
 
-    $('btn-discuss-copy-words').addEventListener('click', async () => {
+    $('btn-discuss-copy-words')?.addEventListener('click', async () => {
       const rows = [];
       for (let r = 0; r < 16; r += 4) {
         rows.push(discussion.words.slice(r, r + 4).join(' | '));
