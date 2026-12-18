@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mahakesher-yachad-v17';
+const CACHE_NAME = 'mahakesher-yachad-v18';
 const APP_SHELL = [
   './',
   './index.html',
