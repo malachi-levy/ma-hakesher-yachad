@@ -2768,9 +2768,18 @@ function initBrowserApp() {
     if (hash.startsWith('#board=')) {
       const decodedBoard = decodeCustomBoardHash(hash);
       if (decodedBoard) {
-        switchView('play');
-        loadBoard(decodedBoard, 'custom');
-        showToast(`נטען לוח מותאם: "${decodedBoard.title}"`, 'success');
+        // Old custom-board links open as a thinking board only:
+        // shuffled words, no groups, names, hints or answer checking.
+        loadDiscussionBoard({
+          title: decodedBoard.title,
+          source: 'קישור לוח',
+          date: currentVisitorDateKey(),
+          words: shuffleArray(getBoardWords(decodedBoard)),
+          preferSaved: true,
+          updateUrlHash: false
+        });
+        switchView('daily');
+        showToast(`נטען לוח: "${decodedBoard.title}"`, 'success');
       } else {
         showToast('הקישור ללוח המותאם אינו תקין או שבור.', 'error', 3500);
         switchView('daily');
