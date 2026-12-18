@@ -922,7 +922,7 @@ function initBrowserApp() {
     });
 
     const contextLabels = {
-      daily: 'לוח עזר לחשוב יחד לפני שמגישים תשובה בהארץ',
+      daily: 'חושבים יחד, מגישים בהארץ',
       play: 'אימון עצמי בלוחות חיבורי מילים',
       creator: 'יצירת לוח מותאם אישית לשיתוף'
     };
@@ -1145,8 +1145,9 @@ function initBrowserApp() {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'pill-btn' + (b.date === discussion.date ? ' is-active' : '');
-        const label = b.date === todayKey ? 'היום' : b.date;
-        btn.textContent = `${label} · ${b.level || ''}`.trim();
+        const [, mm, dd] = b.date.split('-');
+        btn.textContent = b.date === todayKey ? 'היום' : `${dd}.${mm}`;
+        btn.title = b.level ? `${b.date} · רמה ${b.level}` : b.date;
         btn.addEventListener('click', () => {
           if (isLiveMode()) { showToast('כדי להחליף לוח, צאו קודם מהחדר החי.', 'warn'); return; }
           loadDiscussionBoard({
@@ -1168,10 +1169,10 @@ function initBrowserApp() {
       lockBtn.disabled = true;
       if (latestVisible && latestVisible.date < todayKey) {
         // Visitor's local today's board has not been added yet.
-        lockBtn.textContent = 'היום 🔒 עדיין לא נוסף';
+        lockBtn.textContent = 'היום 🔒';
         lockBtn.title = 'הלוח של היום אצלך יתווסף לאתר בקרוב';
       } else {
-        lockBtn.textContent = 'מחר 🔒 נפתח בחצות';
+        lockBtn.textContent = 'מחר 🔒';
         lockBtn.title = 'הלוח הבא יופיע כאן כשהתאריך אצלך יתחלף';
       }
       wrap.appendChild(lockBtn);

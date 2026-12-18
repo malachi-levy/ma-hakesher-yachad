@@ -2112,3 +2112,209 @@ a:focus-visible {
 #board-date-buttons { display:inline-flex; gap:6px; flex-wrap:wrap; }
 
 [hidden] { display: none !important; }
+
+/* ============================================================
+   Redesign 2026-12-18 — calm, mobile-first hierarchy.
+   Board is the hero; everything else is grouped and quiet.
+   ============================================================ */
+:root {
+  --bg: #f6f7f9;
+  --bg-elevated: #ffffff;
+  --bg-subtle: #eef0f4;
+  --tile-bg: #ffffff;
+  --tile-hover: #f3f5fb;
+  --ink: #14181f;
+  --ink-muted: #5b6472;
+  --border: #e2e5ec;
+  --border-strong: #c3cad6;
+  --accent: #364fc7;
+  --accent-hover: #2b3fa3;
+  --accent-soft: #e8ecfd;
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --shadow-sm: 0 1px 2px rgba(20, 24, 31, 0.05);
+  --shadow-md: 0 8px 28px rgba(20, 24, 31, 0.09);
+}
+:root[data-theme="dark"] {
+  --bg: #0e1116;
+  --bg-elevated: #171c24;
+  --bg-subtle: #1f2631;
+  --tile-bg: #1a212d;
+  --tile-hover: #222b3a;
+  --ink: #f2f4f8;
+  --ink-muted: #a3adbd;
+  --border: #28313f;
+  --border-strong: #3d4a5e;
+  --accent: #748ffc;
+  --accent-hover: #91a7ff;
+  --accent-soft: #232f52;
+}
+body { letter-spacing: -0.01em; }
+
+/* Header: one compact bar */
+.header-inner { max-width: 880px; padding: 8px 14px; gap: 8px 12px; }
+.brand-mark { border: none; background: transparent; padding: 2px; }
+.brand-title { font-size: 1.08rem; }
+.pro-badge { background: var(--accent-soft); color: var(--accent); }
+.brand-subtitle { font-size: 0.74rem; }
+.primary-nav { border: none; background: var(--bg-subtle); border-radius: 999px; padding: 3px; }
+.nav-tab { border-radius: 999px; padding: 6px 14px; font-size: 0.88rem; }
+.icon-btn { border: none; background: transparent; width: 36px; height: 36px; border-radius: 999px; color: var(--ink-muted); }
+.icon-btn:hover { background: var(--bg-subtle); color: var(--ink); }
+
+.main-container { max-width: 680px; padding: 14px 14px 40px; }
+
+/* Daily header row: title + date + actions, tidy */
+.daily-top-bar { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.daily-badges { display: flex; gap: 6px; margin-bottom: 4px; }
+.board-badge { border: none; background: var(--bg-subtle); padding: 2px 9px; font-size: 0.74rem; }
+.board-badge.is-accent { background: var(--accent-soft); color: var(--accent); }
+.board-title { font-size: 1.32rem; line-height: 1.2; }
+.intro-actions { display: flex; gap: 6px; }
+
+/* Date + timezone: one quiet strip */
+.board-date-picker {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px;
+  margin: 12px 0 14px; padding: 8px 10px;
+  background: var(--bg-elevated); border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.board-date-picker .small-label { margin: 0; color: var(--ink-muted); font-weight: 700; font-size: 0.8rem; }
+#board-date-buttons { display: inline-flex; gap: 5px; flex-wrap: wrap; }
+#board-date-buttons .pill-btn { padding: 5px 11px; font-size: 0.82rem; }
+#visitor-timezone-select {
+  border: 1px solid var(--border); background: var(--bg); color: var(--ink);
+  border-radius: 999px; padding: 5px 10px; font-size: 0.84rem; font-weight: 700;
+  max-width: 46vw;
+}
+.board-date-picker .muted { flex-basis: 100%; font-size: 0.76rem; }
+
+/* Workspace order: players -> board -> groups -> live room -> actions -> session */
+.discuss-workspace { display: flex; flex-direction: column; gap: 12px; }
+.discuss-workspace[hidden] { display: none; }
+.players-bar { order: 1; }
+.discuss-grid-wrap { order: 2; }
+.group-palette-bar { order: 3; }
+.live-room-panel { order: 4; }
+.discuss-actions { order: 5; }
+.discuss-session-bar { order: 6; }
+.share-url-box { order: 7; }
+
+/* Flat, quiet sections (no competing cards) */
+.players-bar, .group-palette-bar, .discuss-session-bar {
+  background: transparent; border: none; box-shadow: none;
+  padding: 0; margin: 0;
+}
+.players-bar-head, .group-palette-head { margin-bottom: 7px; }
+.players-bar-head .field-label, .group-palette-head .field-label {
+  font-size: 0.8rem; color: var(--ink-muted); font-weight: 700; margin: 0;
+}
+.discuss-board-name { display: none; }
+.players-list { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.player-chip {
+  border: 1.5px solid var(--border); background: var(--bg-elevated);
+  border-radius: 999px; padding: 4px 8px 4px 6px; min-height: 38px;
+}
+.player-select-btn { font-size: 0; gap: 0; padding: 0; }
+.player-swatch { width: 16px; height: 16px; }
+.player-name-input { font-size: 0.84rem; padding: 1px 2px; }
+.player-count-badge { background: transparent; padding: 0; font-size: 0.72rem; }
+
+/* Board hero */
+.discuss-grid-wrap { margin: 0; }
+.word-grid { gap: 7px; }
+.discuss-tile {
+  min-height: 86px; padding: 8px 4px 6px;
+  border: 1px solid var(--border); border-radius: 16px;
+  box-shadow: var(--shadow-sm); background: var(--tile-bg);
+}
+.discuss-tile-word {
+  font-size: clamp(0.86rem, 4.1vw, 1.06rem); font-weight: 800;
+  line-height: 1.22; overflow-wrap: anywhere; hyphens: none;
+}
+.discuss-marks { min-height: 16px; margin-top: 4px; gap: 3px; }
+.mark-pill { font-size: 0.62rem; padding: 1px 5px; }
+.discuss-tile.has-group { border-top-width: 4px; }
+.discuss-group-badge { font-size: 0.64rem; margin-bottom: 3px; }
+
+/* Group palette: compact chips */
+.group-palette-list { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.group-palette-btn {
+  border: 1.5px solid var(--border); background: var(--bg-elevated);
+  border-radius: 999px; padding: 6px 9px; font-size: 0.8rem; min-height: 36px;
+}
+#btn-mode-player-marks { padding: 5px 11px; font-size: 0.8rem; }
+
+/* Live room: one clear card */
+.live-room-panel {
+  background: var(--bg-elevated); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); padding: 14px 16px; margin: 0;
+  box-shadow: var(--shadow-sm);
+}
+.live-room-badge { font-size: 1rem; }
+.live-room-desc { font-size: 0.84rem; margin-top: 6px; line-height: 1.45; }
+.live-invite-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.live-invite-row .text-input { flex: 1 1 180px; border-radius: 999px; }
+
+/* Actions: subordinate, wrap cleanly */
+.discuss-actions { gap: 6px; }
+.controls-row { gap: 6px; justify-content: stretch; }
+.controls-row .btn { flex: 1 1 auto; padding: 9px 12px; font-size: 0.88rem; white-space: nowrap; }
+.btn { border-radius: 999px; }
+.btn-secondary { background: var(--bg-elevated); }
+.discuss-session-bar { justify-content: space-between; padding-top: 2px; }
+.session-timer-group .hud-label { font-size: 0.74rem; color: var(--ink-muted); }
+
+/* Import / forms / practice / creator coherence */
+.form-card, .import-panel, .result-card, .empty-state-card {
+  border-radius: var(--radius-lg); border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+.import-tabs { border-radius: 999px; }
+.hud-bar { border-radius: var(--radius-lg); box-shadow: none; }
+.mode-pills .pill-btn { padding: 6px 13px; }
+.creator-group-card { border-radius: var(--radius-lg); }
+.text-input, textarea.text-input, select { border-radius: 12px; }
+.attribution-line { margin-top: 16px; font-size: 0.76rem; }
+.app-footer { border-top: none; padding: 10px 16px 22px; font-size: 0.76rem; }
+.modal-card { border-radius: var(--radius-lg); }
+
+@media (max-width: 560px) {
+  .brand-subtitle { display: none; }
+  .header-inner { padding: 7px 12px; }
+  .primary-nav { order: 3; width: 100%; }
+  .nav-tab { flex: 1; text-align: center; padding: 7px 6px; }
+  .main-container { padding: 12px 12px 36px; }
+  .board-title { font-size: 1.18rem; }
+  .intro-actions .btn { padding: 7px 12px; font-size: 0.84rem; }
+  .players-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .group-palette-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .discuss-tile { min-height: 80px; border-radius: 14px; }
+  .word-grid { gap: 6px; }
+  .controls-row .btn { font-size: 0.84rem; padding: 9px 8px; }
+  .live-room-head-actions .btn-primary { width: 100%; }
+  .live-room-head { flex-direction: column; align-items: stretch; }
+  .live-room-title-wrap { justify-content: space-between; }
+}
+@media (min-width: 720px) {
+  .discuss-tile { min-height: 104px; }
+  .discuss-tile-word { font-size: 1.08rem; }
+}
+
+/* Date strip: single compact row */
+.board-date-picker { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 7px 10px; }
+.board-date-picker::-webkit-scrollbar { display: none; }
+.board-date-picker > * { flex-shrink: 0; }
+.board-date-picker .muted { flex-basis: auto; white-space: nowrap; }
+#btn-daily-share { background: var(--accent-soft); color: var(--accent); }
+@media (max-width: 560px) {
+  .board-date-picker .muted { display: none; }
+  #visitor-timezone-select { max-width: 38vw; }
+}
+@media (max-width: 560px) {
+  .board-date-picker { gap: 5px; padding: 7px 8px; }
+  .board-date-picker > .small-label:first-child { display: none; }
+  #board-date-buttons .pill-btn { padding: 5px 9px; font-size: 0.8rem; }
+  #visitor-timezone-select { max-width: 118px; font-size: 0.8rem; padding: 5px 7px; }
+}

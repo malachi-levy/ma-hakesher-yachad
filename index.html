@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#3b5bdb" id="theme-color-meta">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%233b5bdb'/%3E%3Crect x='20' y='20' width='38' height='38' rx='10' fill='%23f7d046'/%3E%3Crect x='70' y='20' width='38' height='38' rx='10' fill='%2378c850'/%3E%3Crect x='20' y='70' width='38' height='38' rx='10' fill='%235ca9f8'/%3E%3Crect x='70' y='70' width='38' height='38' rx='10' fill='%23b983ff'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles.css?v=4">
+  <link rel="stylesheet" href="styles.css?v=5">
 </head>
 <body>
   <a class="skip-link" href="#main-content">דלג לתוכן הראשי</a>
@@ -25,7 +25,7 @@
           </div>
           <div class="brand-text">
             <h1 class="brand-title">מה הקשר? <span class="pro-badge">יחד</span></h1>
-            <p class="brand-subtitle" id="header-context-label">לוח עזר לחשוב יחד לפני שמגישים תשובה בהארץ</p>
+            <p class="brand-subtitle" id="header-context-label">חושבים יחד, מגישים בהארץ</p>
           </div>
         </div>
 
@@ -89,7 +89,7 @@
           <span id="board-date-buttons"></span>
           <label class="small-label" for="visitor-timezone-select">זמן:</label>
           <select id="visitor-timezone-select" aria-label="בחירת אזור זמן">
-            <option value="">אוטומטי (המכשיר)</option>
+            <option value="">אוטומטי</option>
             <option value="Asia/Jerusalem">ישראל</option>
             <option value="Europe/Paris">צרפת</option>
             <option value="Europe/London">לונדון</option>
@@ -99,7 +99,7 @@
             <option value="America/New_York">ניו יורק</option>
             <option value="America/Los_Angeles">לוס אנג׳לס</option>
           </select>
-          <span class="muted small-text">הלוח מוצג לפי התאריך אצלך, כמו בהארץ. חברים במדינה אחרת יכולים לפתוח חדר מצילום מסך של הלוח אצלם.</span>
+          <span class="muted small-text">לפי התאריך אצלך, כמו בהארץ.</span>
         </div>
 
         <!-- Empty State (shown when daily.json is missing/stale and no board is loaded) -->
@@ -247,7 +247,7 @@
             </div>
 
             <p class="live-room-desc muted small-text" id="live-room-local-desc">
-              חשבו יחד בזמן אמת מכל מכשיר (עד 4 אנשים). כל אחד מסמן בצבע שלו ומשנה רק את הסימונים שלו — אותה מילה יכולה להיות מסומנת בכמה צבעים.
+              עד 4 אנשים, מכל מקום בעולם. כל אחד מסמן בצבע שלו, ומשנה רק את הסימונים שלו.
             </p>
 
             <div class="live-room-active-body" id="live-room-active-body" hidden>
@@ -285,7 +285,7 @@
           <!-- Players Bar (up to 4 named players + mark counts) -->
           <div class="players-bar" aria-label="בחירת משתתף פעיל">
             <div class="players-bar-head">
-              <span class="field-label">משתתפים (עד 4) — לחצו לבחירת מסמן, ערכו שם ישירות:</span>
+              <span class="field-label">מי מסמן עכשיו?</span>
               <span class="discuss-board-name" id="discuss-board-title-display"></span>
             </div>
             <div class="players-list" id="discuss-players-list"></div>
@@ -294,7 +294,7 @@
           <!-- Group Palette Bar (4 group colors to propose groupings) -->
           <div class="group-palette-bar" id="group-palette-bar" aria-label="פלטת קבוצות מוצעות">
             <div class="group-palette-head">
-              <span class="field-label">הצעת קבוצות (4 צבעים) — בחרו צבע ולחצו על אריחים לשיוך:</span>
+              <span class="field-label">קבוצות מוצעות</span>
               <button type="button" class="pill-btn is-active" id="btn-mode-player-marks" aria-pressed="true">
                 מצב סימון שחקן
               </button>
@@ -343,7 +343,7 @@
         </div>
 
         <p class="attribution-line">
-          לוח עזר בלבד — לא פותר ולא בודק תשובות. החידה מתוך <a href="https://www.haaretz.co.il/riddles/" target="_blank" rel="noopener noreferrer">מה הקשר של הארץ</a> • המילים מוזנות מקומית על ידי המשתמשים.
+          לוח עזר בלבד — לא פותר ולא בודק תשובות. מתוך <a href="https://www.haaretz.co.il/riddles/" target="_blank" rel="noopener noreferrer">מה הקשר של הארץ</a>
         </p>
       </section>
 
@@ -491,7 +491,7 @@
 
     <footer class="app-footer">
       <p>
-        מה הקשר? יחד • הלוח היומי מתוך <a href="https://www.haaretz.co.il/riddles/" target="_blank" rel="noopener noreferrer">מה הקשר של הארץ</a> • המילים מוזנות על ידי המשתמשים ופועלות מקומית בדפדפן ללא שרת
+        מה הקשר? יחד • מתוך <a href="https://www.haaretz.co.il/riddles/" target="_blank" rel="noopener noreferrer">מה הקשר של הארץ</a>
       </p>
     </footer>
   </div>
@@ -549,7 +549,7 @@
         <p>האפליקציה מיועדת לפתרון משותף של הלוח היומי בקבוצה של עד <strong>4 משתתפים</strong> על מסך אחד או דרך קישור משותף.</p>
         <h3>1. הלוח היומי וייבוא מילים</h3>
         <ul class="help-list">
-          <li>בטעינה נבדק קובץ <code>daily.json</code> אם הוא תואם לתאריך של היום בישראל (Asia/Jerusalem).</li>
+          <li>הלוח נבחר לפי התאריך המקומי אצלכם, כמו בהארץ — ואפשר לבחור אזור זמן ידנית ליד בחירת התאריך.</li>
           <li>אם טרם הוזן לוח להיום — אפשר לייבא 16 מילים בהדבקה מהירה, בתמלול מצילום מסך מקומי עם רשת עזר 4×4, או בהזנה ידנית.</li>
         </ul>
         <h3>2. דיון משותף וקבוצות</h3>
@@ -564,6 +564,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="app.js?v=4"></script>
+  <script type="module" src="app.js?v=5"></script>
 </body>
 </html>
