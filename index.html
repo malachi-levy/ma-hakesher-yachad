@@ -87,7 +87,19 @@
         <div class="board-date-picker" id="board-date-picker" hidden aria-label="בחירת תאריך לוח">
           <span class="small-label">לוח של:</span>
           <span id="board-date-buttons"></span>
-          <span class="muted small-text">החידה של מחר תופיע כאן בחצות, שעון ישראל. חברים במדינה אחרת יכולים לפתוח חדר מצילום מסך של הלוח אצלם.</span>
+          <label class="small-label" for="visitor-timezone-select">זמן:</label>
+          <select id="visitor-timezone-select" aria-label="בחירת אזור זמן">
+            <option value="">אוטומטי (המכשיר)</option>
+            <option value="Asia/Jerusalem">ישראל</option>
+            <option value="Europe/Paris">צרפת</option>
+            <option value="Europe/London">לונדון</option>
+            <option value="Australia/Sydney">סידני</option>
+            <option value="Australia/Perth">פרת׳</option>
+            <option value="Pacific/Auckland">אוקלנד</option>
+            <option value="America/New_York">ניו יורק</option>
+            <option value="America/Los_Angeles">לוס אנג׳לס</option>
+          </select>
+          <span class="muted small-text">הלוח מוצג לפי התאריך אצלך, כמו בהארץ. חברים במדינה אחרת יכולים לפתוח חדר מצילום מסך של הלוח אצלם.</span>
         </div>
 
         <!-- Empty State (shown when daily.json is missing/stale and no board is loaded) -->

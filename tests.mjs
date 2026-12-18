@@ -8,6 +8,9 @@ import {
   validateDailyJson,
   isDailyJsonToday,
   getJerusalemDateKey,
+  getVisitorDateKey,
+  pickVisibleBoards,
+  pickDefaultBoard,
   parseImportWords,
   computeBoardStorageKey,
   buildDiscussionSummaryText,
@@ -292,6 +295,30 @@ test('evaluateGuess, calculateScore, and spoiler-free buildShareSummary behave a
     assert.equal(summary.includes(word), false, 'Share summary must not leak puzzle words');
   }
 });
+
+test('Visitor-time board selection: France never sees tomorrow early, Auckland sees newest available', () => {
+  const mk = (date) => ({ date, level: 'בינוני', words: Array.from({ length: 16 }, (_, i) => `${date}-${i}`) });
+  const boards = [mk('2026-12-17'), mk('2026-12-18'), mk('2026-12-19')];
+
+  // 2026-12-18T22:30Z = Israel 19.12 00:30, Paris 18.12 23:30, Auckland 19.12 11:30
+  const afterIsraelMidnight = new Date('2026-12-18T22:30:00Z');
+  assert.equal(getVisitorDateKey(afterIsraelMidnight, 'Europe/Paris'), '2026-12-18');
+  assert.equal(pickDefaultBoard(boards, getVisitorDateKey(afterIsraelMidnight, 'Europe/Paris')).date, '2026-12-18');
+  assert.deepEqual(
+    pickVisibleBoards(boards, getVisitorDateKey(afterIsraelMidnight, 'Europe/Paris')).map((b) => b.date),
+    ['2026-12-17', '2026-12-18']
+  );
+  assert.equal(pickDefaultBoard(boards, getVisitorDateKey(afterIsraelMidnight, 'Asia/Jerusalem')).date, '2026-12-19');
+  assert.equal(pickDefaultBoard(boards, getVisitorDateKey(afterIsraelMidnight, 'Pacific/Auckland')).date, '2026-12-19');
+  assert.equal(pickDefaultBoard(boards, getVisitorDateKey(afterIsraelMidnight, 'Australia/Sydney')).date, '2026-12-19');
+
+  // If the 19.12 board has not been added yet, Auckland (already on
+  // 19.12) falls back to the newest available board (18.12).
+  const beforeIsraelMidnight = new Date('2026-12-18T14:00:00Z');
+  assert.equal(getVisitorDateKey(beforeIsraelMidnight, 'Pacific/Auckland'), '2026-12-19');
+  assert.equal(pickDefaultBoard(boards.slice(0, 2), getVisitorDateKey(beforeIsraelMidnight, 'Pacific/Auckland')).date, '2026-12-18');
+});
+
 
 let passed = 0;
 for (const t of tests) {

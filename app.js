@@ -115,15 +115,38 @@ export function normalizeText(value) {
   return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
 }
 
-export function getJerusalemDateKey(date = new Date()) {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Asia/Jerusalem',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit'
-  }).formatToParts(date);
-  const byType = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+export function getDateKeyInTimeZone(date = new Date(), timeZone) {
+  const options = { year: 'numeric', month: '2-digit', day: '2-digit' };
+  if (timeZone) options.timeZone = timeZone;
+  const parts = new Intl.DateTimeFormat('en-US', options).formatToParts(date);
+  const byType = Object.fromEntries(parts.map((part) => [part.type, part.value]));
   return `${byType.year}-${byType.month}-${byType.day}`;
+}
+
+export function getJerusalemDateKey(date = new Date()) {
+  return getDateKeyInTimeZone(date, 'Asia/Jerusalem');
+}
+
+// The board shown to a visitor follows the visitor's own calendar date:
+// a board dated after the visitor's today is never shown, even if it has
+// already been added to the site (e.g. France, an hour behind Israel).
+// Boards are added ahead of the earliest relevant local midnight
+// (Auckland), so a visitor in Australia / New Zealand sees their
+// local today's board, while a visitor still on the previous date
+// (e.g. Israel or France) keeps seeing that date's board.
+export function getVisitorDateKey(date = new Date(), timeZone) {
+  return getDateKeyInTimeZone(date, timeZone);
+}
+
+export function pickVisibleBoards(boards, visitorTodayKey) {
+  return (Array.isArray(boards) ? boards : [])
+    .filter((b) => b && typeof b.date === 'string' && b.date <= visitorTodayKey && Array.isArray(b.words) && b.words.length === 16)
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export function pickDefaultBoard(boards, visitorTodayKey) {
+  const visible = pickVisibleBoards(boards, visitorTodayKey);
+  return visible.length ? visible[visible.length - 1] : null;
 }
 
 export function isValidIsoDate(dateStr) {
@@ -650,7 +673,8 @@ const STORAGE_KEYS = {
   stats: 'mahakesher_pro_v1_stats',
   dailyPractice: 'mahakesher_pro_v1_daily',
   solvedBoards: 'mahakesher_pro_v1_solved_boards',
-  discussBoardPrefix: 'mahakesher_yachad_v1_discuss_'
+  discussBoardPrefix: 'mahakesher_yachad_v1_discuss_',
+  visitorTimeZone: 'mahakesher_yachad_v1_visitor_timezone'
 };
 
 function createDefaultStats() {
@@ -701,6 +725,32 @@ function initBrowserApp() {
     safeWriteStorage(STORAGE_KEYS.theme, theme);
   }
   applyTheme(currentTheme);
+
+  function selectedVisitorTimeZone() {
+    const saved = safeReadStorage(STORAGE_KEYS.visitorTimeZone, '');
+    if (typeof saved !== 'string' || !saved) return undefined;
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone: saved });
+      return saved;
+    } catch {
+      return undefined;
+    }
+  }
+
+  function currentVisitorDateKey() {
+    return getVisitorDateKey(new Date(), selectedVisitorTimeZone());
+  }
+
+  function initVisitorTimeZoneSelect() {
+    const select = $('visitor-timezone-select');
+    if (!select) return;
+    select.value = selectedVisitorTimeZone() || '';
+    select.addEventListener('change', () => {
+      safeWriteStorage(STORAGE_KEYS.visitorTimeZone, select.value || '');
+      initBoardDatePicker();
+      if (!isLiveMode()) initDailyFromJson();
+    });
+  }
 
   // App state
   let stats = { ...createDefaultStats(), ...safeReadStorage(STORAGE_KEYS.stats, {}) };
@@ -1087,10 +1137,8 @@ function initBrowserApp() {
       const res = await fetch('./boards.json', { cache: 'no-store' });
       if (!res.ok) return;
       const data = await res.json();
-      const todayKey = getJerusalemDateKey();
-      const boards = (Array.isArray(data.boards) ? data.boards : [])
-        .filter((b) => b && typeof b.date === 'string' && b.date <= todayKey && Array.isArray(b.words) && b.words.length === 16)
-        .sort((a, b) => a.date.localeCompare(b.date));
+      const todayKey = currentVisitorDateKey();
+      const boards = pickVisibleBoards(data.boards, todayKey);
       if (!boards.length) return;
       wrap.innerHTML = '';
       boards.forEach((b) => {
@@ -1113,50 +1161,79 @@ function initBrowserApp() {
         });
         wrap.appendChild(btn);
       });
-      const tomorrow = new Date(todayKey + 'T12:00:00');
-      tomorrow.setDate(tomorrow.getDate() + 1);
+      const latestVisible = boards[boards.length - 1];
       const lockBtn = document.createElement('button');
       lockBtn.type = 'button';
       lockBtn.className = 'pill-btn';
       lockBtn.disabled = true;
-      lockBtn.textContent = 'מחר 🔒 נפתח בחצות';
-      lockBtn.title = 'החידה של מחר תופיע כאן בחצות, שעון ישראל';
+      if (latestVisible && latestVisible.date < todayKey) {
+        // Visitor's local today's board has not been added yet.
+        lockBtn.textContent = 'היום 🔒 עדיין לא נוסף';
+        lockBtn.title = 'הלוח של היום אצלך יתווסף לאתר בקרוב';
+      } else {
+        lockBtn.textContent = 'מחר 🔒 נפתח בחצות';
+        lockBtn.title = 'הלוח הבא יופיע כאן כשהתאריך אצלך יתחלף';
+      }
       wrap.appendChild(lockBtn);
       picker.hidden = false;
     } catch { /* archive is optional */ }
   }
 
   async function initDailyFromJson() {
-    const todayKey = getJerusalemDateKey();
+    const todayKey = currentVisitorDateKey();
     discussion.date = todayKey;
     discussion.boardStatus = 'loading';
     renderDailyView();
 
     try {
-      const response = await fetch('./daily.json', { cache: 'no-store' });
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-      const raw = await response.json();
-      const check = validateDailyJson(raw);
-      if (!check.ok) {
-        throw new Error(check.error);
+      const [boardsRes, dailyRes] = await Promise.all([
+        fetch('./boards.json', { cache: 'no-store' }).catch(() => null),
+        fetch('./daily.json', { cache: 'no-store' }).catch(() => null)
+      ]);
+
+      let archive = null;
+      if (boardsRes && boardsRes.ok) {
+        const data = await boardsRes.json().catch(() => null);
+        if (data) {
+          const board = pickDefaultBoard(data.boards, todayKey);
+          if (board) {
+            archive = {
+              title: `הלוח היומי · רמה ${board.level || 'בינונית'}`,
+              source: data.source || 'הארץ — מה הקשר',
+              date: board.date,
+              words: board.words
+            };
+          }
+        }
       }
 
-      if (!isDailyJsonToday(check.normalized, todayKey)) {
+      let daily = null;
+      if (dailyRes && dailyRes.ok) {
+        const raw = await dailyRes.json().catch(() => null);
+        const check = raw ? validateDailyJson(raw) : null;
+        // Never show a board dated after the visitor's own today.
+        if (check && check.ok && check.normalized.date <= todayKey) {
+          daily = check.normalized;
+        } else if (check && check.ok && !archive) {
+          discussion.staleDate = check.normalized.date;
+        }
+      }
+
+      const chosen = daily && (!archive || daily.date >= archive.date) ? daily : archive;
+      if (!chosen) {
         discussion.words = [];
         discussion.boardStatus = 'empty';
         discussion.importOpen = true;
-        discussion.staleDate = check.normalized.date;
         renderDailyView();
         return;
       }
 
+      discussion.staleDate = null;
       loadDiscussionBoard({
-        title: check.normalized.title,
-        source: check.normalized.source,
-        date: check.normalized.date,
-        words: check.normalized.words,
+        title: chosen.title,
+        source: chosen.source,
+        date: chosen.date,
+        words: chosen.words,
         preferSaved: true,
         updateUrlHash: false
       });
@@ -1376,7 +1453,7 @@ function initBrowserApp() {
   }
 
   function activateImportedBoard(words, sourceLabel) {
-    const todayKey = getJerusalemDateKey();
+    const todayKey = currentVisitorDateKey();
     const customTitle = normalizeText($('import-title-input').value);
     const title = customTitle || `לוח יומי — ${todayKey}`;
 
@@ -1426,7 +1503,7 @@ function initBrowserApp() {
 
   function renderDailyView() {
     const hasBoard = discussion.words.length === 16;
-    const todayKey = getJerusalemDateKey();
+    const todayKey = currentVisitorDateKey();
 
     $('daily-date-badge').textContent = discussion.date || todayKey;
     $('daily-source-badge').textContent = hasBoard ? discussion.source : 'ממתין ללוח';
@@ -1448,7 +1525,7 @@ function initBrowserApp() {
     $('daily-empty-state').hidden = !showEmpty;
     if (showEmpty) {
       $('daily-empty-desc').textContent = discussion.staleDate
-        ? `קובץ daily.json מכיל לוח מתאריך ${discussion.staleDate} שאינו של היום (${todayKey}). הכניסו את 16 המילים של היום באחת משלוש הדרכים למטה:`
+        ? `הלוח הבא (${discussion.staleDate}) עוד לא הגיע לתאריך אצלך (${todayKey}). הכניסו את 16 המילים של היום באחת משלוש הדרכים למטה:`
         : 'הכניסו את 16 המילים של היום מתוך "מה הקשר" באחת משלוש הדרכים למטה כדי להתחיל לסמן ולפתור יחד.';
     }
 
@@ -3262,6 +3339,7 @@ function initBrowserApp() {
   // Bootstrap UI
   buildCreatorFormUI();
   buildScreenshotOverlayCells();
+  initVisitorTimeZoneSelect();
   initBoardDatePicker();
   buildImportGridInputs('screenshot-word-inputs', 'screenshot-word', () =>
     updateGridImportValidation('screenshot-word', 'import-screenshot-status', 'btn-import-screenshot-submit')
