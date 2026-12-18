@@ -3295,8 +3295,26 @@ function initBrowserApp() {
       window.location.hostname === '127.0.0.1';
     if (!isSecureLocal) return;
 
+    // Auto-update: when a new version takes control, reload once so
+    // visitors never have to refresh manually to get updates.
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let refreshingForUpdate = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || refreshingForUpdate) return;
+      refreshingForUpdate = true;
+      window.location.reload();
+    });
+
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch(() => {
+      navigator.serviceWorker.register('./sw.js').then((registration) => {
+        const checkForUpdate = () => { registration.update().catch(() => {}); };
+        checkForUpdate();
+        setInterval(checkForUpdate, 60 * 1000);
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') checkForUpdate();
+        });
+        window.addEventListener('focus', checkForUpdate);
+      }).catch(() => {
         // Offline cache is progressive enhancement; ignore registration failures
       });
     });

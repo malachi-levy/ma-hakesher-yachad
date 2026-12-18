@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mahakesher-yachad-v9';
+const CACHE_NAME = 'mahakesher-yachad-v10';
 const APP_SHELL = [
   './',
   './index.html',
@@ -75,4 +75,8 @@ self.addEventListener('fetch', (event) => {
       })
       .catch(() => caches.match(request))
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
