@@ -3313,7 +3313,7 @@ function initBrowserApp() {
     });
 
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').then((registration) => {
+      navigator.serviceWorker.register('./sw.js?v=23').then((registration) => {
         const checkForUpdate = () => { registration.update().catch(() => {}); };
         checkForUpdate();
         setInterval(checkForUpdate, 60 * 1000);
