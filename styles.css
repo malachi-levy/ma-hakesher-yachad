@@ -1253,18 +1253,6 @@ a:focus-visible {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--chip-color, var(--accent)) 22%, transparent);
 }
 
-.player-select-btn {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  border: none;
-  background: transparent;
-  padding: 2px;
-  font-weight: 800;
-  font-size: 0.78rem;
-  color: var(--ink-muted);
-  flex-shrink: 0;
-}
 
 .player-swatch {
   width: 15px;
@@ -2216,7 +2204,6 @@ body { letter-spacing: -0.01em; }
   border: 1.5px solid var(--border); background: var(--bg-elevated);
   border-radius: 999px; padding: 4px 8px 4px 6px; min-height: 38px;
 }
-.player-select-btn { font-size: 0; gap: 0; padding: 0; }
 .player-swatch { width: 16px; height: 16px; }
 .player-name-input { font-size: 0.84rem; padding: 1px 2px; }
 .player-count-badge { background: transparent; padding: 0; font-size: 0.72rem; }

@@ -1041,9 +1041,6 @@ function initBrowserApp() {
     if (Array.isArray(saved.groupNames) && saved.groupNames.length === 4) {
       discussion.groupNames = saved.groupNames.map((n) => normalizeText(n || ''));
     }
-    if (Number.isInteger(saved.activePlayer) && saved.activePlayer >= 0 && saved.activePlayer < 4) {
-      discussion.activePlayer = saved.activePlayer;
-    }
     if (typeof saved.elapsedSeconds === 'number' && saved.elapsedSeconds >= 0) {
       discussion.elapsedSeconds = Math.floor(saved.elapsedSeconds);
     }
@@ -1571,31 +1568,12 @@ function initBrowserApp() {
     PLAYER_COLORS.forEach((pc, idx) => {
       const isActive = discussion.activePlayer === idx;
       const chip = document.createElement('div');
-      chip.className = `player-chip ${isActive ? 'is-active' : ''}`;
+      chip.className = `player-chip ${isActive ? 'is-active is-self' : ''}`;
       chip.style.setProperty('--chip-color', pc.hex);
-
-      const selectBtn = document.createElement('button');
-      selectBtn.type = 'button';
-      selectBtn.className = 'player-select-btn';
-      selectBtn.setAttribute('aria-pressed', String(isActive));
-      selectBtn.setAttribute('aria-label', `בחר את ${discussion.players[idx]} כמסמן פעיל`);
 
       const swatch = document.createElement('span');
       swatch.className = 'player-swatch';
-      const tag = document.createElement('span');
-      tag.textContent = isActive ? 'פעיל' : 'בחר';
-      selectBtn.append(swatch, tag);
-
-      selectBtn.addEventListener('click', () => {
-        if (isLiveMode() && live.playerIndex !== null && idx !== live.playerIndex) {
-          showToast('בחדר חי כל אחד מסמן בצבע שלו בלבד.', 'warn');
-          return;
-        }
-        discussion.activePlayer = idx;
-        discussion.paletteGroup = null;
-        persistDiscussionState({ syncUrlIfDiscussHash: false });
-        renderDiscussionWorkspace();
-      });
+      swatch.setAttribute('aria-hidden', 'true');
 
       const nameInput = document.createElement('input');
       nameInput.type = 'text';
@@ -1603,7 +1581,7 @@ function initBrowserApp() {
       nameInput.value = discussion.players[idx];
       nameInput.maxLength = 18;
       nameInput.setAttribute('aria-label', `שם משתתף ${idx + 1}`);
-      if (isLiveMode() && live.playerIndex !== null && idx !== live.playerIndex) {
+      if (idx !== discussion.activePlayer) {
         nameInput.disabled = true;
       }
       nameInput.addEventListener('input', (e) => {
@@ -1615,25 +1593,12 @@ function initBrowserApp() {
           live.nameTimer = setTimeout(() => sendLive({ type: 'setName', name: e.target.value }), 450);
         }
       });
-      nameInput.addEventListener('focus', () => {
-        if (isLiveMode() && live.playerIndex !== null && idx !== live.playerIndex) return;
-        if (discussion.activePlayer !== idx || discussion.paletteGroup !== null) {
-          discussion.activePlayer = idx;
-          discussion.paletteGroup = null;
-          list.querySelectorAll('.player-chip').forEach((other, oIdx) => {
-            other.classList.toggle('is-active', oIdx === idx);
-          });
-          renderGroupPalette();
-          renderDiscussionGrid();
-        }
-      });
-
       const countBadge = document.createElement('span');
       countBadge.className = 'player-count-badge tabular';
       countBadge.textContent = String(counts[idx]);
       countBadge.title = `${counts[idx]} סימונים`;
 
-      chip.append(selectBtn, nameInput, countBadge);
+      chip.append(swatch, nameInput, countBadge);
       list.appendChild(chip);
     });
   }
