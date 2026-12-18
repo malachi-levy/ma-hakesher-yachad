@@ -1823,7 +1823,7 @@ function initBrowserApp() {
     const topBtn = $('btn-open-live-room-top');
     if (topBtn) topBtn.hidden = active;
     $('btn-leave-live-room').hidden = !active;
-    $('live-room-local-desc').hidden = active;
+    const localDesc = $('live-room-local-desc'); if (localDesc) localDesc.hidden = active;
     $('live-room-active-body').hidden = !active;
     if (!active) {
       $('live-status-pill').hidden = true;
