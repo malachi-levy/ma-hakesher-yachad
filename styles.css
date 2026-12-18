@@ -2110,3 +2110,5 @@ a:focus-visible {
 
 .board-date-picker { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:10px 0; }
 #board-date-buttons { display:inline-flex; gap:6px; flex-wrap:wrap; }
+
+[hidden] { display: none !important; }
