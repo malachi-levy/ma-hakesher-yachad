@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mahakesher-yachad-v2';
+const CACHE_NAME = 'mahakesher-yachad-v3';
 const APP_SHELL = [
   './',
   './index.html',
@@ -34,7 +34,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  if (url.pathname.endsWith('/daily.json')) {
+  if (url.pathname.endsWith('/daily.json') || url.pathname.endsWith('/boards.json')) {
     event.respondWith(
       fetch(request, { cache: 'no-store' })
         .then((response) => {
