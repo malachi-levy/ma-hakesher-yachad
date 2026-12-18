@@ -1515,7 +1515,7 @@ function initBrowserApp() {
     }
 
     $('btn-daily-share').hidden = !hasBoard;
-    $('btn-toggle-import').textContent = discussion.importOpen && hasBoard ? 'סגור ייבוא' : 'ייבוא / החלפת לוח';
+    $('btn-toggle-import').textContent = discussion.importOpen && hasBoard ? 'סגור ייבוא' : 'ייבוא';
     $('btn-toggle-import').hidden = !hasBoard;
 
     // Empty state
@@ -1680,10 +1680,14 @@ function initBrowserApp() {
 
       if (groupIdx !== null && groupIdx >= 0 && groupIdx < 4) {
         btn.classList.add('has-group', `group-${groupIdx}`);
-        const badge = document.createElement('span');
-        badge.className = `discuss-group-badge group-${groupIdx}`;
-        badge.textContent = normalizeText(discussion.groupNames[groupIdx]) || `קבוצה ${GROUP_PALETTE[groupIdx].name}`;
-        btn.appendChild(badge);
+        const customGroupName = normalizeText(discussion.groupNames[groupIdx]);
+        btn.setAttribute('aria-label', `${word}, קבוצה ${GROUP_PALETTE[groupIdx].name}${customGroupName ? `, ${customGroupName}` : ''}`);
+        if (customGroupName) {
+          const badge = document.createElement('span');
+          badge.className = `discuss-group-badge group-${groupIdx}`;
+          badge.textContent = customGroupName;
+          btn.appendChild(badge);
+        }
       }
 
       if (discussion.paletteGroup === null && activeMarked) {
@@ -1820,6 +1824,8 @@ function initBrowserApp() {
     if (!openBtn) return;
     const active = isLiveMode();
     openBtn.hidden = active;
+    const topBtn = $('btn-open-live-room-top');
+    if (topBtn) topBtn.hidden = active;
     $('btn-leave-live-room').hidden = !active;
     $('live-room-local-desc').hidden = active;
     $('live-room-active-body').hidden = !active;
@@ -3072,6 +3078,10 @@ function initBrowserApp() {
       });
       const copied = await copyTextWithFallback(text);
       showToast(copied ? 'הסיכום הועתק לשיתוף!' : 'לא ניתן להעתיק אוטומטית.', copied ? 'success' : 'warn');
+    });
+
+    $('btn-open-live-room-top')?.addEventListener('click', () => {
+      $('btn-open-live-room')?.click();
     });
 
     $('btn-mode-player-marks').addEventListener('click', () => {

@@ -2327,3 +2327,23 @@ body { letter-spacing: -0.01em; }
 .group-palette-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .group-count-pill { padding: 0 4px; font-size: 0.7rem; }
 .group-name-editor { margin-top: 6px; }
+
+/* Round 2: tighter top, no white flash on marked tiles */
+.daily-meta-block { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.daily-badges { display: inline-flex; }
+.intro-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.board-date-picker { font-size: 0.82rem; }
+.board-date-picker select { padding: 3px 6px; font-size: 0.82rem; }
+.board-date-picker .pill-btn { padding: 4px 10px; font-size: 0.82rem; }
+.discuss-tile[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 16%, var(--tile-bg));
+  color: var(--ink);
+  border-color: var(--accent);
+  transform: none;
+}
+.discuss-tile.has-group[aria-pressed="true"] { color: var(--ink); }
+.discuss-tile.group-0[aria-pressed="true"] { background: color-mix(in srgb, var(--diff-1-bg) 34%, var(--tile-bg)); border-color: var(--diff-1-bg); }
+.discuss-tile.group-1[aria-pressed="true"] { background: color-mix(in srgb, var(--diff-2-bg) 34%, var(--tile-bg)); border-color: var(--diff-2-bg); }
+.discuss-tile.group-2[aria-pressed="true"] { background: color-mix(in srgb, var(--diff-3-bg) 34%, var(--tile-bg)); border-color: var(--diff-3-bg); }
+.discuss-tile.group-3[aria-pressed="true"] { background: color-mix(in srgb, var(--diff-4-bg) 34%, var(--tile-bg)); border-color: var(--diff-4-bg); }
+.discuss-tile-word { font-size: clamp(0.92rem, 4.3vw, 1.1rem); }
