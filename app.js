@@ -1616,6 +1616,8 @@ function initBrowserApp() {
     const list = $('group-palette-list');
     list.innerHTML = '';
     modeBtn.className = `group-palette-btn personal-chip ${isPlayerMode ? 'is-active' : ''}`;
+    modeBtn.hidden = !isLiveMode();
+    if (!isLiveMode() && discussion.paletteGroup === null) discussion.paletteGroup = 0;
     modeBtn.textContent = 'סימון אישי';
     list.appendChild(modeBtn);
     const counts = getGroupTileCounts();

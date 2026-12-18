@@ -2398,3 +2398,5 @@ body { letter-spacing: -0.01em; }
 .board-date-picker .header-actions { order: 1; }
 .board-date-picker select { order: 2; }
 .board-date-picker .intro-actions { order: 3; }
+
+.group-palette-list:has(.personal-chip[hidden]) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
