@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mahakesher-yachad-v5';
+const CACHE_NAME = 'mahakesher-yachad-v6';
 const APP_SHELL = [
   './',
   './index.html',
@@ -62,19 +62,17 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Network-first so code updates reach visitors immediately;
+  // the cache is only an offline fallback.
   event.respondWith(
-    caches.match(request).then((cached) => {
-      const networkFetch = fetch(request)
-        .then((response) => {
-          if (response && response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        })
-        .catch(() => cached);
-
-      return cached || networkFetch;
-    })
+    fetch(request)
+      .then((response) => {
+        if (response && response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+        }
+        return response;
+      })
+      .catch(() => caches.match(request))
   );
 });
