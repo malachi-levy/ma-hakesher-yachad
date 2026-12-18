@@ -1673,24 +1673,17 @@ function initBrowserApp() {
       if (myGroups.length > 0) {
         btn.classList.add('has-group');
         for (const g of myGroups) btn.classList.add(`group-${g}`);
-        // Split tint: every one of my colors on this word is visible.
-        if (myGroups.length > 1) {
-          const stops = myGroups.map((g, i) => {
-            const from = Math.round((i / myGroups.length) * 100);
-            const to = Math.round(((i + 1) / myGroups.length) * 100);
-            return `color-mix(in srgb, ${GROUP_PALETTE[g].hex} 34%, var(--tile-bg)) ${from}% ${to}%`;
-          });
-          btn.style.background = `linear-gradient(90deg, ${stops.join(', ')})`;
-        }
-        const bars = document.createElement('span');
-        bars.className = 'my-color-bars';
-        bars.setAttribute('aria-hidden', 'true');
+        // My colors as small dots on top; tile stays clean and readable.
+        if (myGroups.length > 1) btn.classList.add('multi-group');
+        const dots = document.createElement('span');
+        dots.className = 'my-color-dots';
+        dots.setAttribute('aria-hidden', 'true');
         for (const g of myGroups) {
-          const bar = document.createElement('span');
-          bar.style.backgroundColor = GROUP_PALETTE[g].hex;
-          bars.appendChild(bar);
+          const dot = document.createElement('span');
+          dot.style.backgroundColor = GROUP_PALETTE[g].hex;
+          dots.appendChild(dot);
         }
-        btn.appendChild(bars);
+        btn.appendChild(dots);
         const named = myGroups
           .map((g) => ({ g, name: normalizeText(discussion.playerGroupNames[me][g]) }))
           .filter((x) => x.name);

@@ -2429,3 +2429,9 @@ body { letter-spacing: -0.01em; }
 .discuss-actions { order: 6; }
 .discuss-session-bar { order: 7; }
 .share-url-box { order: 8; }
+
+/* Multi-color word: clean tile, color dots on top */
+.discuss-tile.multi-group { background: var(--tile-bg); border-top-color: var(--border); }
+.my-color-dots { display: flex; gap: 4px; justify-content: center; margin-bottom: 3px; }
+.my-color-dots > span { width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,0.85); box-shadow: 0 0 0 1px rgba(0,0,0,0.18); }
+.my-color-bars { display: none; }
