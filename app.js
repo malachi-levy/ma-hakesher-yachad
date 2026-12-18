@@ -1770,10 +1770,7 @@ function initBrowserApp() {
       if (!isLiveMode()) pushDiscussionUndo('הסרת צבע מהמילה');
       myRow[tileIdx] = current.filter((g) => g !== targetGroup);
     } else {
-      if (myRow.filter((set) => set.includes(targetGroup)).length >= 4) {
-        showToast(`בקבוצת ${GROUP_PALETTE[targetGroup].name} שלך יש כבר 4 מילים — הסר מילה אחת או בחר צבע אחר.`, 'warn');
-        return;
-      }
+      // No cap: a candidate group may hold 5+ words while thinking.
       if (!isLiveMode()) pushDiscussionUndo('הוספת צבע למילה');
       myRow[tileIdx] = [...current, targetGroup].sort((a, b) => a - b);
     }

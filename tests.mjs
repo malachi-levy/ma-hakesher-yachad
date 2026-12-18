@@ -366,21 +366,20 @@ test('Worker room logic: own row only, word can carry several of my colors', () 
   assert.deepEqual(room.playerGroups[0].slice(0, 3), [[0, 1], [0], []]);
   assert.deepEqual(room.playerGroups[1].slice(0, 3), [[3], [2], [0]]);
   assert.equal(room.playerGroupNames[0][0], 'הדרים');
-  // Cap: max 4 tiles per my group, counted across multi-color tiles; per player.
+  // No cap: a candidate group may hold 5+ words while thinking.
   for (const i of [2, 3]) toggle(0, i, 0);
-  const full = toggle(0, 4, 0);
-  assert.equal(full.ok, false); assert.equal(full.code, 'GROUP_FULL');
-  assert.equal(toggle(0, 4, 1).ok, true); // other color still fine
+  assert.equal(toggle(0, 4, 0).ok, true); // 5th yellow word allowed
+  assert.equal(toggle(0, 4, 1).ok, true);
   assert.equal(toggle(1, 4, 0).ok, true); // B's yellow is separate
   // clearMyGroup removes only that color, keeping others on the tile.
   applyClientMessage(room, 0, { type: 'clearMyGroup', groupId: 1 });
   assert.deepEqual(room.playerGroups[0][0], [0]);
-  assert.deepEqual(room.playerGroups[0][4], []);
+  assert.deepEqual(room.playerGroups[0][4], [0]);
   // clearAll rejected; clear mine only clears mine.
   assert.equal(applyClientMessage(room, 1, { type: 'clearAll' }).ok, false);
   applyClientMessage(room, 1, { type: 'clearMyAssignments' });
   assert.deepEqual(room.playerGroups[1], Array.from({ length: 16 }, () => []));
-  assert.equal(room.playerGroups[0].filter((set) => set.includes(0)).length, 4);
+  assert.equal(room.playerGroups[0].filter((set) => set.includes(0)).length, 5);
   const pub = toPublicRoomState(room);
   assert.deepEqual(pub.playerGroups[0][0], [0]);
   assert.deepEqual(pub.groups[0], 0);

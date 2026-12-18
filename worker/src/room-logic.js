@@ -326,19 +326,12 @@ export function applyClientMessage(room, playerIndex, msg) {
           myRow[idx] = current.filter((g) => g !== groupId);
           return { ok: true, mutated: true };
         }
-        if (myRow.filter((set) => set.includes(groupId)).length >= 4) {
-          return { ok: false, code: 'GROUP_FULL', error: 'בקבוצה זו יש כבר 4 מילים — הסירו מילה אחת קודם.' };
-        }
         myRow[idx] = [...current, groupId].sort((a, b) => a - b);
         return { ok: true, mutated: true };
       }
       const next = groupId === null ? [] : [groupId];
       if (current.length === next.length && current.every((g, i) => g === next[i])) {
         return { ok: true, mutated: false };
-      }
-      if (groupId !== null && !current.includes(groupId) &&
-          myRow.filter((set) => set.includes(groupId)).length >= 4) {
-        return { ok: false, code: 'GROUP_FULL', error: 'בקבוצה זו יש כבר 4 מילים — הסירו מילה אחת קודם.' };
       }
       myRow[idx] = next;
       return { ok: true, mutated: true };
@@ -373,9 +366,6 @@ export function applyClientMessage(room, playerIndex, msg) {
       if (myRow[idx].length > 0) {
         myRow[idx] = [];
         return { ok: true, mutated: true };
-      }
-      if (myRow.filter((set) => set.includes(0)).length >= 4) {
-        return { ok: false, code: 'GROUP_FULL', error: 'בקבוצה זו יש כבר 4 מילים — הסירו מילה אחת קודם.' };
       }
       myRow[idx] = [0];
       return { ok: true, mutated: true };
