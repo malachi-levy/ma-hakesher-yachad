@@ -1133,7 +1133,10 @@ function initBrowserApp() {
       if (!res.ok) return;
       const data = await res.json();
       const todayKey = currentVisitorDateKey();
-      const boards = pickVisibleBoards(data.boards, todayKey);
+      const allBoards = pickVisibleBoards(data.boards, todayKey);
+      // The board file keeps a week for every timezone, but the picker only
+      // needs the visitor's today and yesterday; older buttons are clutter.
+      const boards = allBoards.slice(-2);
       if (!boards.length) return;
       wrap.innerHTML = '';
       boards.forEach((b) => {
@@ -1158,19 +1161,17 @@ function initBrowserApp() {
         wrap.appendChild(btn);
       });
       const latestVisible = boards[boards.length - 1];
-      const lockBtn = document.createElement('button');
-      lockBtn.type = 'button';
-      lockBtn.className = 'pill-btn';
-      lockBtn.disabled = true;
       if (latestVisible && latestVisible.date < todayKey) {
-        // Visitor's local today's board has not been added yet.
+        // Only explain a missing board; a locked "tomorrow" button that can
+        // never be pressed is dead chrome on the main screen.
+        const lockBtn = document.createElement('button');
+        lockBtn.type = 'button';
+        lockBtn.className = 'pill-btn';
+        lockBtn.disabled = true;
         lockBtn.textContent = 'היום 🔒';
         lockBtn.title = 'הלוח של היום אצלך יתווסף לאתר בקרוב';
-      } else {
-        lockBtn.textContent = 'מחר 🔒';
-        lockBtn.title = 'הלוח הבא יופיע כאן כשהתאריך אצלך יתחלף';
+        wrap.appendChild(lockBtn);
       }
-      wrap.appendChild(lockBtn);
       picker.hidden = false;
     } catch { /* archive is optional */ }
   }
@@ -1561,6 +1562,7 @@ function initBrowserApp() {
 
   function renderDiscussionPlayers() {
     const list = $('discuss-players-list');
+    if (!list) return;
     list.innerHTML = '';
     const counts = getPlayerAssignedCounts();
 
