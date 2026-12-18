@@ -2395,3 +2395,6 @@ body { letter-spacing: -0.01em; }
 .board-date-picker .intro-actions .btn { padding: 3px 7px; font-size: 0.78rem; min-height: 28px; }
 .board-date-picker .icon-btn { width: 26px; height: 26px; }
 .board-date-picker .header-actions { margin-inline-start: 0; }
+.board-date-picker .header-actions { order: 1; }
+.board-date-picker select { order: 2; }
+.board-date-picker .intro-actions { order: 3; }
