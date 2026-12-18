@@ -742,14 +742,7 @@ function initBrowserApp() {
   applyTheme(currentTheme);
 
   function selectedVisitorTimeZone() {
-    const saved = safeReadStorage(STORAGE_KEYS.visitorTimeZone, '');
-    if (typeof saved !== 'string' || !saved) return undefined;
-    try {
-      new Intl.DateTimeFormat('en-US', { timeZone: saved });
-      return saved;
-    } catch {
-      return undefined;
-    }
+    return undefined; // device local date, like Haaretz; no selector
   }
 
   function currentVisitorDateKey() {
@@ -1163,6 +1156,14 @@ function initBrowserApp() {
         });
         wrap.appendChild(btn);
       });
+      if (!tomorrow) {
+        const tomorrowBtn = document.createElement('button');
+        tomorrowBtn.type = 'button';
+        tomorrowBtn.className = 'pill-btn';
+        tomorrowBtn.textContent = 'מחר';
+        tomorrowBtn.addEventListener('click', () => showToast('הלוח של מחר עוד לא נוסף לאתר.', 'warn'));
+        wrap.appendChild(tomorrowBtn);
+      }
       const latestVisible = boards[boards.length - 1];
       if (latestVisible && latestVisible.date < todayKey) {
         // Only explain a missing board; a locked "tomorrow" button that can
