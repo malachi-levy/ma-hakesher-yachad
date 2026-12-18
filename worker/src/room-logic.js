@@ -142,33 +142,36 @@ export function createInitialRoomState({ roomId, words, title, source, date, now
       claimed: false,
       token: null
     })),
-    // Each player owns a full set of four group colors:
-    // playerGroups[player][tile] = groupId 0..3 or null.
-    playerGroups: Array.from({ length: MAX_PLAYERS }, () => Array(16).fill(null)),
+    // Each player owns a full set of four group colors, and a tile can
+    // carry several of that player's colors at once:
+    // playerGroups[player][tile] = sorted array of groupIds 0..3.
+    playerGroups: Array.from({ length: MAX_PLAYERS }, () => Array.from({ length: 16 }, () => [])),
     playerGroupNames: Array.from({ length: MAX_PLAYERS }, () => ['', '', '', '']),
     createdAt: now,
     expiresAt: now + ROOM_TTL_MS
   };
 }
 
+export function normalizeTileGroups(value) {
+  if (Number.isInteger(value) && value >= 0 && value < 4) return [value];
+  if (Array.isArray(value)) {
+    return [...new Set(value.filter((g) => Number.isInteger(g) && g >= 0 && g < 4))].sort((a, b) => a - b);
+  }
+  return [];
+}
+
 export function normalizePlayerGroups(value, legacyGroups) {
-  const rows = Array.from({ length: MAX_PLAYERS }, () => Array(16).fill(null));
+  const rows = Array.from({ length: MAX_PLAYERS }, () => Array.from({ length: 16 }, () => []));
   if (Array.isArray(value)) {
     for (let p = 0; p < MAX_PLAYERS; p++) {
       if (!Array.isArray(value[p])) continue;
-      for (let i = 0; i < 16; i++) {
-        const g = value[p][i];
-        if (Number.isInteger(g) && g >= 0 && g < 4) rows[p][i] = g;
-      }
+      for (let i = 0; i < 16; i++) rows[p][i] = normalizeTileGroups(value[p][i]);
     }
     return rows;
   }
   // Legacy shared groups migrate to player 0's own row.
   if (Array.isArray(legacyGroups)) {
-    for (let i = 0; i < 16; i++) {
-      const g = legacyGroups[i];
-      if (Number.isInteger(g) && g >= 0 && g < 4) rows[0][i] = g;
-    }
+    for (let i = 0; i < 16; i++) rows[0][i] = normalizeTileGroups(legacyGroups[i]);
   }
   return rows;
 }
@@ -224,13 +227,13 @@ export function toPublicRoomState(room, onlineCounts = [0, 0, 0, 0]) {
         connections
       };
     }),
-    playerGroups: room.playerGroups.map((row) => [...row]),
+    playerGroups: room.playerGroups.map((row) => row.map((set) => [...set])),
     playerGroupNames: room.playerGroupNames.map((row) => [...row]),
     // Legacy mirrors for old clients: player 0's row + who assigned each tile.
-    groups: [...room.playerGroups[0]],
+    groups: room.playerGroups[0].map((set) => (set.length ? set[0] : null)),
     groupNames: [...room.playerGroupNames[0]],
     marks: Array.from({ length: 16 }, (_, i) =>
-      room.playerGroups.flatMap((row, p) => (row[i] !== null ? [p] : []))),
+      room.playerGroups.flatMap((row, p) => (row[i].length ? [p] : []))),
     createdAt: room.createdAt,
     expiresAt: room.expiresAt
   };
@@ -299,9 +302,13 @@ export function applyClientMessage(room, playerIndex, msg) {
     }
 
     case 'setMyGroup':
+    case 'toggleMyGroup':
     case 'setGroup':
     case 'setGroupLegacy': {
       // A player only ever mutates their own row, whatever the client asks.
+      // toggle:true adds/removes one color, keeping the player's other
+      // colors on the tile. Without toggle (old clients) the tile's set
+      // is replaced by the single group, or cleared when groupId is null.
       const idx = msg.tileIndex;
       if (!Number.isInteger(idx) || idx < 0 || idx >= 16) {
         return { ok: false, code: 'INVALID_TILE', error: 'מספר אריח חייב להיות בין 0 ל-15.' };
@@ -311,11 +318,29 @@ export function applyClientMessage(room, playerIndex, msg) {
         return { ok: false, code: 'INVALID_GROUP', error: 'מזהה קבוצה לא תקין.' };
       }
       const myRow = room.playerGroups[playerIndex];
-      if (myRow[idx] === groupId) return { ok: true, mutated: false };
-      if (groupId !== null && myRow.filter((g) => g === groupId).length >= 4) {
+      const current = myRow[idx];
+      const toggle = msg.toggle === true || msg.type === 'toggleMyGroup';
+      if (toggle) {
+        if (groupId === null) return { ok: false, code: 'INVALID_GROUP', error: 'מזהה קבוצה לא תקין.' };
+        if (current.includes(groupId)) {
+          myRow[idx] = current.filter((g) => g !== groupId);
+          return { ok: true, mutated: true };
+        }
+        if (myRow.filter((set) => set.includes(groupId)).length >= 4) {
+          return { ok: false, code: 'GROUP_FULL', error: 'בקבוצה זו יש כבר 4 מילים — הסירו מילה אחת קודם.' };
+        }
+        myRow[idx] = [...current, groupId].sort((a, b) => a - b);
+        return { ok: true, mutated: true };
+      }
+      const next = groupId === null ? [] : [groupId];
+      if (current.length === next.length && current.every((g, i) => g === next[i])) {
+        return { ok: true, mutated: false };
+      }
+      if (groupId !== null && !current.includes(groupId) &&
+          myRow.filter((set) => set.includes(groupId)).length >= 4) {
         return { ok: false, code: 'GROUP_FULL', error: 'בקבוצה זו יש כבר 4 מילים — הסירו מילה אחת קודם.' };
       }
-      myRow[idx] = groupId;
+      myRow[idx] = next;
       return { ok: true, mutated: true };
     }
 
@@ -345,14 +370,14 @@ export function applyClientMessage(room, playerIndex, msg) {
         return { ok: false, code: 'INVALID_TILE', error: 'מספר אריח חייב להיות בין 0 ל-15.' };
       }
       const myRow = room.playerGroups[playerIndex];
-      if (myRow[idx] !== null) {
-        myRow[idx] = null;
+      if (myRow[idx].length > 0) {
+        myRow[idx] = [];
         return { ok: true, mutated: true };
       }
-      if (myRow.filter((g) => g === 0).length >= 4) {
+      if (myRow.filter((set) => set.includes(0)).length >= 4) {
         return { ok: false, code: 'GROUP_FULL', error: 'בקבוצה זו יש כבר 4 מילים — הסירו מילה אחת קודם.' };
       }
-      myRow[idx] = 0;
+      myRow[idx] = [0];
       return { ok: true, mutated: true };
     }
 
@@ -362,9 +387,9 @@ export function applyClientMessage(room, playerIndex, msg) {
         return { ok: false, code: 'INVALID_GROUP', error: 'מזהה קבוצה לא תקין.' };
       }
       let changed = room.playerGroupNames[playerIndex][groupId] !== '';
-      room.playerGroups[playerIndex] = room.playerGroups[playerIndex].map((g) => {
-        if (g === groupId) { changed = true; return null; }
-        return g;
+      room.playerGroups[playerIndex] = room.playerGroups[playerIndex].map((set) => {
+        if (set.includes(groupId)) { changed = true; return set.filter((g) => g !== groupId); }
+        return set;
       });
       room.playerGroupNames[playerIndex][groupId] = '';
       return { ok: true, mutated: changed };
@@ -372,8 +397,8 @@ export function applyClientMessage(room, playerIndex, msg) {
 
     case 'clearMyMarks':
     case 'clearMyAssignments': {
-      const changed = room.playerGroups[playerIndex].some((g) => g !== null);
-      room.playerGroups[playerIndex] = Array(16).fill(null);
+      const changed = room.playerGroups[playerIndex].some((set) => set.length > 0);
+      room.playerGroups[playerIndex] = Array.from({ length: 16 }, () => []);
       return { ok: true, mutated: changed };
     }
 

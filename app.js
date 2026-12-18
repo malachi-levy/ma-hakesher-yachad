@@ -440,24 +440,36 @@ export function decodeCustomBoardHash(hash) {
   }
 }
 
+// A tile can carry several of a player's own group colors at once:
+// playerGroups[player][tile] = sorted array of groupIds 0..3 (possibly empty).
+export function normalizeTileGroups(value) {
+  if (Number.isInteger(value) && value >= 0 && value < 4) return [value];
+  if (Array.isArray(value)) {
+    return [...new Set(value.filter((g) => Number.isInteger(g) && g >= 0 && g < 4))].sort((a, b) => a - b);
+  }
+  return [];
+}
+
+export function emptyPlayerGroups() {
+  return Array.from({ length: 4 }, () => Array.from({ length: 16 }, () => []));
+}
+
+export function clonePlayerGroups(rows) {
+  return normalizePlayerGroups(rows);
+}
+
 export function normalizePlayerGroups(value, legacyGroups) {
-  const rows = Array.from({ length: 4 }, () => Array(16).fill(null));
+  const rows = emptyPlayerGroups();
   if (Array.isArray(value)) {
     for (let p = 0; p < 4; p++) {
       if (!Array.isArray(value[p])) continue;
-      for (let i = 0; i < 16; i++) {
-        const g = value[p][i];
-        if (Number.isInteger(g) && g >= 0 && g < 4) rows[p][i] = g;
-      }
+      for (let i = 0; i < 16; i++) rows[p][i] = normalizeTileGroups(value[p][i]);
     }
     return rows;
   }
   // Legacy shared groups become player 0's own groups.
   if (Array.isArray(legacyGroups)) {
-    for (let i = 0; i < 16; i++) {
-      const g = legacyGroups[i];
-      if (Number.isInteger(g) && g >= 0 && g < 4) rows[0][i] = g;
-    }
+    for (let i = 0; i < 16; i++) rows[0][i] = normalizeTileGroups(legacyGroups[i]);
   }
   return rows;
 }
@@ -502,9 +514,8 @@ export function encodeDiscussionHash(state) {
   }
 
   const playerGroups = normalizePlayerGroups(state?.playerGroups, state?.groups);
-  const compactPg = playerGroups.map((row) => row.map((g) => (g === null ? -1 : g)));
-  if (compactPg.some((row) => row.some((g) => g !== -1))) {
-    payload.pg = compactPg;
+  if (playerGroups.some((row) => row.some((set) => set.length > 0))) {
+    payload.pg = playerGroups;
   }
   const playerGroupNames = normalizePlayerGroupNames(state?.playerGroupNames, state?.groupNames);
   if (playerGroupNames.some((row) => row.some(Boolean))) {
@@ -535,9 +546,7 @@ export function decodeDiscussionHash(hash) {
       ? parsed.g.map((v) => (Number.isInteger(v) && v >= 0 && v < 4 ? v : null))
       : null;
     const playerGroups = normalizePlayerGroups(
-      Array.isArray(parsed.pg)
-        ? parsed.pg.map((row) => (Array.isArray(row) ? row.map((v) => (Number.isInteger(v) && v >= 0 && v < 4 ? v : null)) : row))
-        : null,
+      Array.isArray(parsed.pg) ? parsed.pg : null,
       legacyGroups
     );
     const playerGroupNames = normalizePlayerGroupNames(parsed.pgn, parsed.gn);
@@ -568,7 +577,7 @@ export function buildDiscussionSummaryText({ title, date, source, words, players
     const groupWords = [];
     if (Array.isArray(groups)) {
       for (let i = 0; i < words.length; i++) {
-        if (groups[i] === gIdx) {
+        if (normalizeTileGroups(groups[i]).includes(gIdx)) {
           groupWords.push(words[i]);
           assigned.add(i);
         }
@@ -1462,7 +1471,7 @@ function initBrowserApp() {
   function pushDiscussionUndo(label) {
     discussion.undoStack.push({
       label,
-      playerGroups: discussion.playerGroups.map((row) => [...row]),
+      playerGroups: clonePlayerGroups(discussion.playerGroups),
       playerGroupNames: discussion.playerGroupNames.map((row) => [...row])
     });
     if (discussion.undoStack.length > 60) {
@@ -1475,13 +1484,13 @@ function initBrowserApp() {
   }
 
   function getPlayerAssignedCounts() {
-    return discussion.playerGroups.map((row) => row.filter((g) => g !== null).length);
+    return discussion.playerGroups.map((row) => row.filter((set) => set.length > 0).length);
   }
 
   function getMyGroupCounts() {
     const counts = [0, 0, 0, 0];
-    for (const gIdx of discussion.playerGroups[myPlayerIndex()]) {
-      if (gIdx !== null) counts[gIdx] += 1;
+    for (const set of discussion.playerGroups[myPlayerIndex()]) {
+      for (const gIdx of set) counts[gIdx] += 1;
     }
     return counts;
   }
@@ -1653,26 +1662,52 @@ function initBrowserApp() {
     const me = myPlayerIndex();
 
     discussion.words.forEach((word, tileIdx) => {
-      const myGroup = discussion.playerGroups[me][tileIdx];
+      const myGroups = discussion.playerGroups[me][tileIdx];
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'word-tile discuss-tile';
       btn.dataset.index = String(tileIdx);
-      btn.setAttribute('aria-pressed', String(myGroup === discussion.paletteGroup));
+      btn.setAttribute('aria-pressed', String(myGroups.includes(discussion.paletteGroup)));
 
       const ariaParts = [word];
-      if (myGroup !== null) {
-        btn.classList.add('has-group', `group-${myGroup}`);
-        const myName = normalizeText(discussion.playerGroupNames[me][myGroup]);
-        ariaParts.push(`בקבוצה ${GROUP_PALETTE[myGroup].name} שלי${myName ? ` (${myName})` : ''}`);
-        if (myName) {
-          const badge = document.createElement('span');
-          badge.className = `discuss-group-badge group-${myGroup}`;
-          badge.textContent = myName;
-          btn.appendChild(badge);
+      if (myGroups.length > 0) {
+        btn.classList.add('has-group');
+        for (const g of myGroups) btn.classList.add(`group-${g}`);
+        // Split tint: every one of my colors on this word is visible.
+        if (myGroups.length > 1) {
+          const stops = myGroups.map((g, i) => {
+            const from = Math.round((i / myGroups.length) * 100);
+            const to = Math.round(((i + 1) / myGroups.length) * 100);
+            return `color-mix(in srgb, ${GROUP_PALETTE[g].hex} 34%, var(--tile-bg)) ${from}% ${to}%`;
+          });
+          btn.style.background = `linear-gradient(90deg, ${stops.join(', ')})`;
         }
-        if (myGroup === discussion.paletteGroup) {
-          btn.style.boxShadow = `0 0 0 2px ${GROUP_PALETTE[myGroup].hex}80`;
+        const bars = document.createElement('span');
+        bars.className = 'my-color-bars';
+        bars.setAttribute('aria-hidden', 'true');
+        for (const g of myGroups) {
+          const bar = document.createElement('span');
+          bar.style.backgroundColor = GROUP_PALETTE[g].hex;
+          bars.appendChild(bar);
+        }
+        btn.appendChild(bars);
+        const named = myGroups
+          .map((g) => ({ g, name: normalizeText(discussion.playerGroupNames[me][g]) }))
+          .filter((x) => x.name);
+        ariaParts.push(`בקבוצות ${myGroups.map((g) => GROUP_PALETTE[g].name).join(' ו')} שלי${named.length ? ` (${named.map((x) => x.name).join(', ')})` : ''}`);
+        if (named.length > 0) {
+          const badgeRow = document.createElement('span');
+          badgeRow.className = 'discuss-group-badges';
+          for (const { g, name } of named) {
+            const badge = document.createElement('span');
+            badge.className = `discuss-group-badge group-${g}`;
+            badge.textContent = name;
+            badgeRow.appendChild(badge);
+          }
+          btn.appendChild(badgeRow);
+        }
+        if (myGroups.includes(discussion.paletteGroup)) {
+          btn.style.boxShadow = `0 0 0 2px ${GROUP_PALETTE[discussion.paletteGroup].hex}80`;
         }
       }
 
@@ -1680,25 +1715,37 @@ function initBrowserApp() {
       wordSpan.className = 'discuss-tile-word';
       wordSpan.textContent = word;
 
-      // Other players' assignments: read-only signs. Badge fill = their
-      // group color, border + label = who they are.
+      // Other players' signs: read-only. One pill per player, split-filled
+      // with every color they put on this tile, bordered/labelled by who.
       const marksBar = document.createElement('div');
       marksBar.className = 'discuss-marks other-marks';
       PLAYER_COLORS.forEach((pc, pIdx) => {
         if (pIdx === me) return;
-        const theirGroup = discussion.playerGroups[pIdx][tileIdx];
-        if (theirGroup === null) return;
-        const gp = GROUP_PALETTE[theirGroup];
+        const theirGroups = discussion.playerGroups[pIdx][tileIdx];
+        if (theirGroups.length === 0) return;
         const playerName = normalizeText(discussion.players[pIdx]) || pc.defaultPlayer;
-        const theirGroupName = normalizeText(discussion.playerGroupNames[pIdx][theirGroup]);
         const pill = document.createElement('span');
         pill.className = 'mark-pill other-mark-pill';
-        pill.style.backgroundColor = gp.hex;
+        if (theirGroups.length === 1) {
+          pill.style.backgroundColor = GROUP_PALETTE[theirGroups[0]].hex;
+        } else {
+          const stops = theirGroups.map((g, i) => {
+            const from = Math.round((i / theirGroups.length) * 100);
+            const to = Math.round(((i + 1) / theirGroups.length) * 100);
+            return `${GROUP_PALETTE[g].hex} ${from}% ${to}%`;
+          });
+          pill.style.background = `linear-gradient(90deg, ${stops.join(', ')})`;
+        }
         pill.style.borderColor = pc.hex;
-        pill.style.color = gp.id === 0 ? '#3a2f00' : '#ffffff';
+        pill.style.color = theirGroups.length === 1 && theirGroups[0] === 0 ? '#3a2f00' : '#ffffff';
+        pill.style.textShadow = '0 1px 2px rgba(0,0,0,0.45)';
         pill.textContent = playerName.slice(0, 6);
-        pill.title = `${playerName}: קבוצה ${gp.name}${theirGroupName ? ` (${theirGroupName})` : ''}`;
-        ariaParts.push(`${playerName} שייך לקבוצה ${gp.name}${theirGroupName ? ` (${theirGroupName})` : ''}`);
+        const desc = theirGroups.map((g) => {
+          const n = normalizeText(discussion.playerGroupNames[pIdx][g]);
+          return `קבוצה ${GROUP_PALETTE[g].name}${n ? ` (${n})` : ''}`;
+        }).join(' + ');
+        pill.title = `${playerName}: ${desc}`;
+        ariaParts.push(`${playerName} שייך ל${desc}`);
         marksBar.appendChild(pill);
       });
       btn.setAttribute('aria-label', ariaParts.join(', '));
@@ -1717,22 +1764,24 @@ function initBrowserApp() {
     const me = myPlayerIndex();
     const targetGroup = discussion.paletteGroup;
     const myRow = discussion.playerGroups[me];
-    const currentGroup = myRow[tileIdx];
+    const current = myRow[tileIdx];
 
-    if (currentGroup === targetGroup) {
-      if (!isLiveMode()) pushDiscussionUndo('הסרה מהקבוצה שלי');
-      myRow[tileIdx] = null;
-      if (isLiveMode()) sendLive({ type: 'setMyGroup', tileIndex: tileIdx, groupId: null });
+    if (current.includes(targetGroup)) {
+      if (!isLiveMode()) pushDiscussionUndo('הסרת צבע מהמילה');
+      myRow[tileIdx] = current.filter((g) => g !== targetGroup);
     } else {
-      if (myRow.filter((g) => g === targetGroup).length >= 4) {
+      if (myRow.filter((set) => set.includes(targetGroup)).length >= 4) {
         showToast(`בקבוצת ${GROUP_PALETTE[targetGroup].name} שלך יש כבר 4 מילים — הסר מילה אחת או בחר צבע אחר.`, 'warn');
         return;
       }
-      if (!isLiveMode()) pushDiscussionUndo('שיוך לקבוצה שלי');
-      myRow[tileIdx] = targetGroup;
-      if (isLiveMode()) sendLive({ type: 'setMyGroup', tileIndex: tileIdx, groupId: targetGroup });
+      if (!isLiveMode()) pushDiscussionUndo('הוספת צבע למילה');
+      myRow[tileIdx] = [...current, targetGroup].sort((a, b) => a - b);
     }
-    if (!isLiveMode()) persistDiscussionState();
+    if (isLiveMode()) {
+      sendLive({ type: 'setMyGroup', tileIndex: tileIdx, groupId: targetGroup, toggle: true });
+    } else {
+      persistDiscussionState();
+    }
     renderDiscussionWorkspace();
   }
 
@@ -1902,8 +1951,8 @@ function initBrowserApp() {
         if (live.pendingInitial) {
           const initial = live.pendingInitial;
           live.pendingInitial = null;
-          initial.row.forEach((groupId, tileIndex) => {
-            if (groupId !== null) sendLive({ type: 'setMyGroup', tileIndex, groupId });
+          initial.row.forEach((set, tileIndex) => {
+            for (const groupId of set) sendLive({ type: 'setMyGroup', tileIndex, groupId, toggle: true });
           });
           initial.names.forEach((name, groupId) => {
             if (name) sendLive({ type: 'setMyGroupName', groupId, name });
@@ -1973,7 +2022,7 @@ function initBrowserApp() {
         throw new Error(data.error || `HTTP ${response.status}`);
       }
       live.pendingInitial = {
-        row: [...discussion.playerGroups[0]],
+        row: discussion.playerGroups[0].map((set) => [...set]),
         names: [...discussion.playerGroupNames[0]]
       };
       if (history.replaceState) {
@@ -2021,7 +2070,7 @@ function initBrowserApp() {
 
   function leaveLiveRoom({ reloadDaily = false } = {}) {
     const me = live.playerIndex ?? 0;
-    const myRow = [...discussion.playerGroups[me]];
+    const myRow = discussion.playerGroups[me].map((set) => [...set]);
     const myNames = [...discussion.playerGroupNames[me]];
     discussion.playerGroups = normalizePlayerGroups(null);
     discussion.playerGroupNames = normalizePlayerGroupNames(null);
@@ -2081,7 +2130,7 @@ function initBrowserApp() {
     GROUP_PALETTE.forEach((gp, gIdx) => {
       const groupWords = [];
       discussion.words.forEach((word, wIdx) => {
-        if (discussion.playerGroups[me][wIdx] === gIdx) {
+        if (discussion.playerGroups[me][wIdx].includes(gIdx)) {
           groupWords.push(word);
           assigned.add(wIdx);
         }
@@ -3064,7 +3113,7 @@ function initBrowserApp() {
       const targetGroup = discussion.paletteGroup;
       const me = myPlayerIndex();
       if (!isLiveMode()) pushDiscussionUndo('ניקוי הקבוצה שלי');
-      discussion.playerGroups[me] = discussion.playerGroups[me].map((g) => (g === targetGroup ? null : g));
+      discussion.playerGroups[me] = discussion.playerGroups[me].map((set) => set.filter((g) => g !== targetGroup));
       discussion.playerGroupNames[me][targetGroup] = '';
       if (isLiveMode()) {
         sendLive({ type: 'clearMyGroup', groupId: targetGroup });
@@ -3088,14 +3137,14 @@ function initBrowserApp() {
     $('btn-discuss-clear-player').addEventListener('click', () => {
       const me = myPlayerIndex();
       if (isLiveMode()) {
-        discussion.playerGroups[me] = Array(16).fill(null);
+        discussion.playerGroups[me] = Array.from({ length: 16 }, () => []);
         sendLive({ type: 'clearMyAssignments' });
         renderDiscussionWorkspace();
         showToast('הסימונים שלך נוקו.');
         return;
       }
       pushDiscussionUndo('ניקוי הסימונים שלי');
-      discussion.playerGroups[me] = Array(16).fill(null);
+      discussion.playerGroups[me] = Array.from({ length: 16 }, () => []);
       persistDiscussionState();
       renderDiscussionWorkspace();
       showToast('הסימונים שלך נוקו.');

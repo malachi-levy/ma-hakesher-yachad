@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { createInitialRoomState, applyClientMessage, toPublicRoomState } from './worker/src/room-logic.js';
+import { createInitialRoomState, applyClientMessage, toPublicRoomState, ensurePlayerModel } from './worker/src/room-logic.js';
 import {
   CURATED_BOARDS,
   MAX_MISTAKES,
@@ -22,6 +22,7 @@ import {
   encodeDiscussionHash,
   decodeDiscussionHash,
   normalizePlayerGroups,
+  normalizeTileGroups,
   normalizePlayerGroupNames,
   getDailyBoardIndex,
   evaluateGuess,
@@ -196,10 +197,10 @@ test('Discussion board URL hash round-trip preserves words, players, and per-pla
   const words = CURATED_BOARDS[0].groups.flatMap((g) => g.words);
   assert.equal(validateDiscussionWords(words).ok, true);
 
-  const groups = [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, null, null, 3, 3, 3, 3];
+  const groups = [[0, 1], [0], [0], [0], [1], [1], [1], [2], [2], [2], [], [], [3], [3], [3], [3]];
   const groupNames = ['פירות הדר', 'קפה', 'בית', 'כוכב'];
-  const playerGroups = [groups, [1, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 2],
-    Array(16).fill(null), Array(16).fill(null)];
+  const playerGroups = [groups, [[1], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [2, 3]],
+    Array.from({ length: 16 }, () => []), Array.from({ length: 16 }, () => [])];
   const playerGroupNames = [groupNames, ['', 'שלי', '', ''], ['', '', '', ''], ['', '', '', '']];
 
   const hash = encodeDiscussionHash({
@@ -241,6 +242,8 @@ test('Discussion board URL hash round-trip preserves words, players, and per-pla
   assert.ok(summary.includes('02:05'));
   assert.ok(summary.includes('פירות הדר'));
   assert.ok(summary.includes('מילים שטרם שויכו (2)'));
+  // Word 0 is in both yellow and green: listed under both groups.
+  assert.ok(summary.split(words[0]).length - 1 >= 2);
 });
 
 test('Daily board selection is deterministic by date and stays within bounds', () => {
@@ -320,48 +323,74 @@ test('Visitor-time board selection: France never sees tomorrow early, Auckland s
 test('Legacy shared groups migrate to player 0; normalize helpers are strict', () => {
   const legacy = [0, 1, null, 9, -1, 'x', 3, null, null, null, null, null, null, null, null, 2];
   const rows = normalizePlayerGroups(null, legacy);
-  assert.deepEqual(rows[0], [0, 1, null, null, null, null, 3, null, null, null, null, null, null, null, null, 2]);
-  assert.deepEqual(rows[1], Array(16).fill(null));
+  assert.deepEqual(rows[0], [[0], [1], [], [], [], [], [3], [], [], [], [], [], [], [], [], [2]]);
+  assert.deepEqual(rows[1], Array.from({ length: 16 }, () => []));
+  // Single-color rows from the previous model migrate to one-element sets;
+  // multi-color sets are deduped/sorted/validated.
+  assert.deepEqual(normalizeTileGroups(2), [2]);
+  assert.deepEqual(normalizeTileGroups(null), []);
+  assert.deepEqual(normalizeTileGroups([2, 0, 2, 9, 'x']), [0, 2]);
+  assert.deepEqual(normalizePlayerGroups([[0, null, [1, 0]]])[0].slice(0, 3), [[0], [], [0, 1]]);
   assert.deepEqual(normalizePlayerGroupNames(null, ['א', '', 'ג', ''])[0], ['א', '', 'ג', '']);
   // Old hash payload (g/gn/m) still decodes into player 0.
   const words = CURATED_BOARDS[0].groups.flatMap((g) => g.words);
   const oldPayload = { v: 1, t: 'ישן', w: words, p: ['א', 'ב', 'ג', 'ד'], m: { 0: [1] },
     g: [0, 0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 3], gn: ['צהוב שלי', '', '', ''] };
   const decoded = decodeDiscussionHash(`#discuss=${utf8ToBase64Url(JSON.stringify(oldPayload))}`);
-  assert.equal(decoded.playerGroups[0][0], 0);
-  assert.equal(decoded.playerGroups[0][15], 3);
+  assert.deepEqual(decoded.playerGroups[0][0], [0]);
+  assert.deepEqual(decoded.playerGroups[0][15], [3]);
   assert.equal(decoded.playerGroupNames[0][0], 'צהוב שלי');
-  assert.deepEqual(decoded.playerGroups[1], Array(16).fill(null));
+  assert.deepEqual(decoded.playerGroups[1], Array.from({ length: 16 }, () => []));
 });
 
-test('Worker room logic: each player mutates only their own row', () => {
+test('Worker room logic: own row only, word can carry several of my colors', () => {
   const words = CURATED_BOARDS[0].groups.flatMap((g) => g.words);
   const room = createInitialRoomState({ roomId: 'x'.repeat(16), words, title: 't', source: 's', date: '2026-12-18' });
-  // A assigns 2 yellow + names it; B assigns 1 green.
-  assert.equal(applyClientMessage(room, 0, { type: 'setMyGroup', tileIndex: 0, groupId: 0 }).ok, true);
-  assert.equal(applyClientMessage(room, 0, { type: 'setMyGroup', tileIndex: 1, groupId: 0 }).ok, true);
+  const toggle = (p, tileIndex, groupId) =>
+    applyClientMessage(room, p, { type: 'setMyGroup', tileIndex, groupId, toggle: true });
+  // A marks tile0 yellow+green, tile1 yellow, names yellow; B marks tile0 purple.
+  assert.equal(toggle(0, 0, 0).ok, true);
+  assert.equal(toggle(0, 0, 1).ok, true);
+  assert.equal(toggle(0, 1, 0).ok, true);
   assert.equal(applyClientMessage(room, 0, { type: 'setMyGroupName', groupId: 0, name: 'הדרים' }).ok, true);
-  assert.equal(applyClientMessage(room, 1, { type: 'setMyGroup', tileIndex: 0, groupId: 1 }).ok, true);
-  // B trying every legacy/shared route only touches B's row, never A's.
+  assert.equal(toggle(1, 0, 3).ok, true);
+  assert.deepEqual(room.playerGroups[0][0], [0, 1]);
+  assert.deepEqual(room.playerGroups[1][0], [3]);
+  // Toggling green off A tile0 keeps yellow.
+  assert.equal(toggle(0, 0, 1).ok, true);
+  assert.deepEqual(room.playerGroups[0][0], [0]);
+  assert.equal(toggle(0, 0, 1).ok, true);
+  // B via legacy routes only touches B's row, never A's.
   applyClientMessage(room, 1, { type: 'setGroupLegacy', tileIndex: 1, groupId: 2 });
   applyClientMessage(room, 1, { type: 'toggleMark', tileIndex: 2 });
-  assert.deepEqual(room.playerGroups[0].slice(0, 3), [0, 0, null]);
-  assert.deepEqual(room.playerGroups[1].slice(0, 3), [1, 2, 0]);
+  assert.deepEqual(room.playerGroups[0].slice(0, 3), [[0, 1], [0], []]);
+  assert.deepEqual(room.playerGroups[1].slice(0, 3), [[3], [2], [0]]);
   assert.equal(room.playerGroupNames[0][0], 'הדרים');
-  assert.equal(room.playerGroupNames[1][0], '');
-  // Group cap is per player.
-  for (const i of [2, 3]) applyClientMessage(room, 0, { type: 'setMyGroup', tileIndex: i, groupId: 0 });
-  const full = applyClientMessage(room, 0, { type: 'setMyGroup', tileIndex: 4, groupId: 0 });
+  // Cap: max 4 tiles per my group, counted across multi-color tiles; per player.
+  for (const i of [2, 3]) toggle(0, i, 0);
+  const full = toggle(0, 4, 0);
   assert.equal(full.ok, false); assert.equal(full.code, 'GROUP_FULL');
-  assert.equal(applyClientMessage(room, 1, { type: 'setMyGroup', tileIndex: 4, groupId: 0 }).ok, true);
+  assert.equal(toggle(0, 4, 1).ok, true); // other color still fine
+  assert.equal(toggle(1, 4, 0).ok, true); // B's yellow is separate
+  // clearMyGroup removes only that color, keeping others on the tile.
+  applyClientMessage(room, 0, { type: 'clearMyGroup', groupId: 1 });
+  assert.deepEqual(room.playerGroups[0][0], [0]);
+  assert.deepEqual(room.playerGroups[0][4], []);
   // clearAll rejected; clear mine only clears mine.
   assert.equal(applyClientMessage(room, 1, { type: 'clearAll' }).ok, false);
   applyClientMessage(room, 1, { type: 'clearMyAssignments' });
-  assert.deepEqual(room.playerGroups[1], Array(16).fill(null));
-  assert.equal(room.playerGroups[0].filter((g) => g === 0).length, 4);
+  assert.deepEqual(room.playerGroups[1], Array.from({ length: 16 }, () => []));
+  assert.equal(room.playerGroups[0].filter((set) => set.includes(0)).length, 4);
   const pub = toPublicRoomState(room);
-  assert.deepEqual(pub.playerGroups[0].slice(0, 2), [0, 0]);
+  assert.deepEqual(pub.playerGroups[0][0], [0]);
+  assert.deepEqual(pub.groups[0], 0);
   assert.deepEqual(pub.marks[0], [0]);
+  // Pre-multi-color stored room migrates: single ints -> one-element sets.
+  const oldRoom = createInitialRoomState({ roomId: 'y'.repeat(16), words, title: 't', source: 's', date: null });
+  oldRoom.playerGroups = [[0, null, 2], [1], [], []];
+  ensurePlayerModel(oldRoom);
+  assert.deepEqual(oldRoom.playerGroups[0].slice(0, 3), [[0], [], [2]]);
+  assert.deepEqual(oldRoom.playerGroups[1][0], [1]);
 });
 
 let passed = 0;
