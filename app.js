@@ -708,6 +708,7 @@ function safeWriteStorage(key, value) {
 
 function initBrowserApp() {
   const $ = (id) => document.getElementById(id);
+  const setText = (id, text) => { const el = $(id); if (el) el.textContent = text; };
 
   // Theme setup immediately
   const root = document.documentElement;
@@ -926,7 +927,7 @@ function initBrowserApp() {
       play: 'אימון עצמי בלוחות חיבורי מילים',
       creator: 'יצירת לוח מותאם אישית לשיתוף'
     };
-    $('header-context-label').textContent = contextLabels[viewName] || '';
+    setText('header-context-label', contextLabels[viewName] || '');
 
     if (viewName === 'play' && !practiceInitialized) {
       practiceInitialized = true;
@@ -1143,7 +1144,7 @@ function initBrowserApp() {
         btn.type = 'button';
         btn.className = 'pill-btn' + (b.date === discussion.date ? ' is-active' : '');
         const [, mm, dd] = b.date.split('-');
-        btn.textContent = b.date === todayKey ? 'היום' : `${dd}.${mm}`;
+        btn.textContent = b.date === todayKey ? (b.level ? `היום · ${b.level}` : 'היום') : `${dd}.${mm}`;
         btn.title = b.level ? `${b.date} · רמה ${b.level}` : b.date;
         btn.addEventListener('click', () => {
           if (isLiveMode()) { showToast('כדי להחליף לוח, צאו קודם מהחדר החי.', 'warn'); return; }
@@ -1503,15 +1504,15 @@ function initBrowserApp() {
     const hasBoard = discussion.words.length === 16;
     const todayKey = currentVisitorDateKey();
 
-    $('daily-date-badge').textContent = discussion.date || todayKey;
-    $('daily-source-badge').textContent = hasBoard ? discussion.source : 'ממתין ללוח';
+    setText('daily-date-badge', discussion.date || todayKey);
+    setText('daily-source-badge', hasBoard ? discussion.source : 'ממתין ללוח');
 
     if (discussion.boardStatus === 'loading') {
-      $('daily-board-title').textContent = 'טוען את הלוח היומי...';
+      setText('daily-board-title', 'טוען את הלוח היומי...');
     } else if (hasBoard) {
-      $('daily-board-title').textContent = discussion.title;
+      setText('daily-board-title', discussion.title);
     } else {
-      $('daily-board-title').textContent = 'הלוח היומי';
+      setText('daily-board-title', 'הלוח היומי');
     }
 
     $('btn-daily-share').hidden = !hasBoard;
@@ -1539,7 +1540,7 @@ function initBrowserApp() {
   }
 
   function renderDiscussionWorkspace() {
-    $('discuss-board-title-display').textContent = discussion.title;
+    setText('discuss-board-title-display', discussion.title);
     $('discuss-timer').textContent = formatDuration(discussion.elapsedSeconds);
     $('btn-discuss-timer-toggle').textContent = discussion.timerRunning ? 'השהה' : 'המשך';
     $('btn-discuss-undo').disabled = discussion.undoStack.length === 0 || isLiveMode();
@@ -1614,6 +1615,9 @@ function initBrowserApp() {
 
     const list = $('group-palette-list');
     list.innerHTML = '';
+    modeBtn.className = `group-palette-btn personal-chip ${isPlayerMode ? 'is-active' : ''}`;
+    modeBtn.textContent = 'סימון אישי';
+    list.appendChild(modeBtn);
     const counts = getGroupTileCounts();
 
     GROUP_PALETTE.forEach((gp, gIdx) => {

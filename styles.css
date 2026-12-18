@@ -2376,3 +2376,18 @@ body { letter-spacing: -0.01em; }
 .main-container { padding-top: 6px; }
 .group-palette-head .field-label { display: none; }
 .group-palette-head { justify-content: flex-end; margin-bottom: 4px; }
+
+/* No header row, no title row: date row carries everything */
+.board-date-picker { flex-wrap: wrap; row-gap: 5px; }
+.board-date-picker .intro-actions { display: inline-flex; gap: 5px; }
+.board-date-picker .intro-actions .btn { padding: 4px 10px; min-height: 30px; font-size: 0.82rem; }
+.board-date-picker .header-actions { display: inline-flex; gap: 2px; margin-inline-start: auto; }
+.board-date-picker .icon-btn { width: 30px; height: 30px; }
+.group-palette-head { display: none; }
+.group-palette-list { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.personal-chip { font-size: 0.74rem; line-height: 1.15; font-weight: 700; }
+.personal-chip.is-active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--bg-elevated)); }
+.board-date-picker label[for="visitor-timezone-select"] { display: none; }
+.board-date-picker select { max-width: 98px; }
+.board-date-picker { gap: 4px; }
+.board-date-picker .intro-actions .btn { padding: 4px 8px; }
