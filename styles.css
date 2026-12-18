@@ -2358,3 +2358,21 @@ body { letter-spacing: -0.01em; }
 .group-palette-label { font-size: 0.85rem; }
 .group-swatch { width: 13px; height: 13px; }
 .group-count-pill { font-size: 0.72rem; line-height: 1.1; }
+
+/* Radical space reclaim: board first, chrome last */
+.top-header { padding: 6px 0; }
+.brand-title { font-size: 1.05rem; }
+.brand-subtitle { display: none; }
+.daily-badges { display: none; }
+.daily-top-bar { align-items: center; margin: 4px 0 2px; }
+.board-title { font-size: 1rem; }
+.intro-actions .btn { padding: 5px 11px; min-height: 32px; font-size: 0.84rem; }
+.board-date-picker { margin: 4px 0; padding: 4px 8px; }
+.group-palette-head { margin-bottom: 5px; }
+.group-palette-head .field-label { font-size: 0.85rem; }
+.group-palette-btn { min-height: 42px; padding: 4px 2px; }
+.discuss-tile { min-height: 74px; padding: 6px 4px 5px; }
+.discuss-marks { min-height: 0; margin-top: 2px; }
+.main-container { padding-top: 6px; }
+.group-palette-head .field-label { display: none; }
+.group-palette-head { justify-content: flex-end; margin-bottom: 4px; }
