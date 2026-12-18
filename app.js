@@ -1549,6 +1549,10 @@ function initBrowserApp() {
     // everyone changes only their own marks.
     const paletteBar = $('group-palette-bar');
     if (paletteBar) paletteBar.hidden = isLiveMode();
+    // Players row only matters inside a live room (names + counts).
+    // Solo, it is just clutter above the board.
+    const playersBar = $('players-bar');
+    if (playersBar) playersBar.hidden = !isLiveMode();
     if (isLiveMode()) discussion.paletteGroup = null;
     const clearAllBtn = $('btn-discuss-clear-all');
     if (clearAllBtn) clearAllBtn.hidden = isLiveMode();
