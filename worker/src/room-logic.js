@@ -142,12 +142,61 @@ export function createInitialRoomState({ roomId, words, title, source, date, now
       claimed: false,
       token: null
     })),
-    marks: Array.from({ length: 16 }, () => []),
-    groups: Array(16).fill(null),
-    groupNames: ['', '', '', ''],
+    // Each player owns a full set of four group colors:
+    // playerGroups[player][tile] = groupId 0..3 or null.
+    playerGroups: Array.from({ length: MAX_PLAYERS }, () => Array(16).fill(null)),
+    playerGroupNames: Array.from({ length: MAX_PLAYERS }, () => ['', '', '', '']),
     createdAt: now,
     expiresAt: now + ROOM_TTL_MS
   };
+}
+
+export function normalizePlayerGroups(value, legacyGroups) {
+  const rows = Array.from({ length: MAX_PLAYERS }, () => Array(16).fill(null));
+  if (Array.isArray(value)) {
+    for (let p = 0; p < MAX_PLAYERS; p++) {
+      if (!Array.isArray(value[p])) continue;
+      for (let i = 0; i < 16; i++) {
+        const g = value[p][i];
+        if (Number.isInteger(g) && g >= 0 && g < 4) rows[p][i] = g;
+      }
+    }
+    return rows;
+  }
+  // Legacy shared groups migrate to player 0's own row.
+  if (Array.isArray(legacyGroups)) {
+    for (let i = 0; i < 16; i++) {
+      const g = legacyGroups[i];
+      if (Number.isInteger(g) && g >= 0 && g < 4) rows[0][i] = g;
+    }
+  }
+  return rows;
+}
+
+export function normalizePlayerGroupNames(value, legacyNames) {
+  const rows = Array.from({ length: MAX_PLAYERS }, () => ['', '', '', '']);
+  if (Array.isArray(value)) {
+    for (let p = 0; p < MAX_PLAYERS; p++) {
+      if (!Array.isArray(value[p])) continue;
+      for (let g = 0; g < 4; g++) rows[p][g] = normalizeRoomText(value[p][g] || '', MAX_GROUP_NAME_LENGTH);
+    }
+    return rows;
+  }
+  if (Array.isArray(legacyNames)) {
+    for (let g = 0; g < 4; g++) rows[0][g] = normalizeRoomText(legacyNames[g] || '', MAX_GROUP_NAME_LENGTH);
+  }
+  return rows;
+}
+
+// Migrate rooms stored by older worker versions in place.
+export function ensurePlayerModel(room) {
+  if (!room || typeof room !== 'object') return room;
+  room.playerGroups = normalizePlayerGroups(room.playerGroups, room.groups);
+  room.playerGroupNames = normalizePlayerGroupNames(room.playerGroupNames, room.groupNames);
+  delete room.marks;
+  delete room.groups;
+  delete room.groupNames;
+  return room;
 }
 
 export function isRoomExpired(room, now = Date.now()) {
@@ -155,6 +204,7 @@ export function isRoomExpired(room, now = Date.now()) {
 }
 
 export function toPublicRoomState(room, onlineCounts = [0, 0, 0, 0]) {
+  ensurePlayerModel(room);
   return {
     roomId: room.roomId,
     title: room.title,
@@ -174,9 +224,13 @@ export function toPublicRoomState(room, onlineCounts = [0, 0, 0, 0]) {
         connections
       };
     }),
-    marks: room.marks.map((list) => [...list]),
-    groups: [...room.groups],
-    groupNames: [...(room.groupNames || ['', '', '', ''])],
+    playerGroups: room.playerGroups.map((row) => [...row]),
+    playerGroupNames: room.playerGroupNames.map((row) => [...row]),
+    // Legacy mirrors for old clients: player 0's row + who assigned each tile.
+    groups: [...room.playerGroups[0]],
+    groupNames: [...room.playerGroupNames[0]],
+    marks: Array.from({ length: 16 }, (_, i) =>
+      room.playerGroups.flatMap((row, p) => (row[i] !== null ? [p] : []))),
     createdAt: room.createdAt,
     expiresAt: room.expiresAt
   };
@@ -230,6 +284,7 @@ export function applyClientMessage(room, playerIndex, msg) {
     return { ok: false, code: 'INVALID_PLAYER', error: 'מזהה שחקן לא תקין.' };
   }
 
+  ensurePlayerModel(room);
   switch (msg.type) {
     case 'setName': {
       if (typeof msg.name !== 'string' || msg.name.length > 80) {
@@ -243,30 +298,10 @@ export function applyClientMessage(room, playerIndex, msg) {
       return { ok: true, mutated: true };
     }
 
-    case 'toggleMark': {
-      const idx = msg.tileIndex;
-      if (!Number.isInteger(idx) || idx < 0 || idx >= 16) {
-        return { ok: false, code: 'INVALID_TILE', error: 'מספר אריח חייב להיות בין 0 ל-15.' };
-      }
-      const tileMarks = room.marks[idx];
-      const pos = tileMarks.indexOf(playerIndex);
-      if (pos === -1) {
-        tileMarks.push(playerIndex);
-        tileMarks.sort((a, b) => a - b);
-      } else {
-        tileMarks.splice(pos, 1);
-      }
-      return { ok: true, mutated: true };
-    }
-
+    case 'setMyGroup':
     case 'setGroup':
-    case 'setGroupName':
-    case 'clearAllLegacy': {
-      // Helper-board rule: each person changes only their own marks.
-      return { ok: false, code: 'OWN_MARKS_ONLY', error: 'בחדר משותף כל אחד משנה רק את הסימונים שלו.' };
-    }
-
     case 'setGroupLegacy': {
+      // A player only ever mutates their own row, whatever the client asks.
       const idx = msg.tileIndex;
       if (!Number.isInteger(idx) || idx < 0 || idx >= 16) {
         return { ok: false, code: 'INVALID_TILE', error: 'מספר אריח חייב להיות בין 0 ל-15.' };
@@ -275,19 +310,17 @@ export function applyClientMessage(room, playerIndex, msg) {
       if (groupId !== null && (!Number.isInteger(groupId) || !GROUP_IDS.has(groupId))) {
         return { ok: false, code: 'INVALID_GROUP', error: 'מזהה קבוצה לא תקין.' };
       }
-      if (room.groups[idx] === groupId) {
-        return { ok: true, mutated: false };
+      const myRow = room.playerGroups[playerIndex];
+      if (myRow[idx] === groupId) return { ok: true, mutated: false };
+      if (groupId !== null && myRow.filter((g) => g === groupId).length >= 4) {
+        return { ok: false, code: 'GROUP_FULL', error: 'בקבוצה זו יש כבר 4 מילים — הסירו מילה אחת קודם.' };
       }
-      if (groupId !== null) {
-        const count = room.groups.filter((g) => g === groupId).length;
-        if (count >= 4) {
-          return { ok: false, code: 'GROUP_FULL', error: 'בקבוצה זו יש כבר 4 מילים — הסירו מילה אחת קודם.' };
-        }
-      }
-      room.groups[idx] = groupId;
+      myRow[idx] = groupId;
       return { ok: true, mutated: true };
     }
 
+    case 'setMyGroupName':
+    case 'setGroupName':
     case 'setGroupNameLegacy': {
       const groupId = msg.groupId;
       if (!Number.isInteger(groupId) || !GROUP_IDS.has(groupId)) {
@@ -296,33 +329,58 @@ export function applyClientMessage(room, playerIndex, msg) {
       if (typeof msg.name !== 'string' || msg.name.length > 100) {
         return { ok: false, code: 'INVALID_GROUP_NAME', error: 'שם קבוצה לא תקין.' };
       }
-      if (!Array.isArray(room.groupNames) || room.groupNames.length !== 4) {
-        room.groupNames = ['', '', '', ''];
-      }
       const cleanName = normalizeRoomText(msg.name, MAX_GROUP_NAME_LENGTH);
-      if (room.groupNames[groupId] === cleanName) {
+      if (room.playerGroupNames[playerIndex][groupId] === cleanName) {
         return { ok: true, mutated: false };
       }
-      room.groupNames[groupId] = cleanName;
+      room.playerGroupNames[playerIndex][groupId] = cleanName;
       return { ok: true, mutated: true };
     }
 
-    case 'clearMyMarks': {
-      let changed = false;
-      room.marks = room.marks.map((list) => {
-        const filtered = list.filter((p) => p !== playerIndex);
-        if (filtered.length !== list.length) changed = true;
-        return filtered;
+    case 'toggleMark': {
+      // Legacy personal-mark clients: toggle sender's own assignment
+      // (assign to their yellow group, or remove their assignment).
+      const idx = msg.tileIndex;
+      if (!Number.isInteger(idx) || idx < 0 || idx >= 16) {
+        return { ok: false, code: 'INVALID_TILE', error: 'מספר אריח חייב להיות בין 0 ל-15.' };
+      }
+      const myRow = room.playerGroups[playerIndex];
+      if (myRow[idx] !== null) {
+        myRow[idx] = null;
+        return { ok: true, mutated: true };
+      }
+      if (myRow.filter((g) => g === 0).length >= 4) {
+        return { ok: false, code: 'GROUP_FULL', error: 'בקבוצה זו יש כבר 4 מילים — הסירו מילה אחת קודם.' };
+      }
+      myRow[idx] = 0;
+      return { ok: true, mutated: true };
+    }
+
+    case 'clearMyGroup': {
+      const groupId = msg.groupId;
+      if (!Number.isInteger(groupId) || !GROUP_IDS.has(groupId)) {
+        return { ok: false, code: 'INVALID_GROUP', error: 'מזהה קבוצה לא תקין.' };
+      }
+      let changed = room.playerGroupNames[playerIndex][groupId] !== '';
+      room.playerGroups[playerIndex] = room.playerGroups[playerIndex].map((g) => {
+        if (g === groupId) { changed = true; return null; }
+        return g;
       });
+      room.playerGroupNames[playerIndex][groupId] = '';
       return { ok: true, mutated: changed };
     }
 
-    case 'clearAll': {
-      const hadMarks = room.marks.some((list) => list.length > 0);
-      const hadGroups = room.groups.some((g) => g !== null);
-      room.marks = Array.from({ length: 16 }, () => []);
-      room.groups = Array(16).fill(null);
-      return { ok: true, mutated: hadMarks || hadGroups };
+    case 'clearMyMarks':
+    case 'clearMyAssignments': {
+      const changed = room.playerGroups[playerIndex].some((g) => g !== null);
+      room.playerGroups[playerIndex] = Array(16).fill(null);
+      return { ok: true, mutated: changed };
+    }
+
+    case 'clearAll':
+    case 'clearAllLegacy': {
+      // Nobody can clear other players' groupings.
+      return { ok: false, code: 'OWN_ONLY', error: 'אפשר לנקות רק את הסימונים שלך.' };
     }
 
     default:

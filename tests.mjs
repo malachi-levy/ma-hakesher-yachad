@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { createInitialRoomState, applyClientMessage, toPublicRoomState } from './worker/src/room-logic.js';
 import {
   CURATED_BOARDS,
   MAX_MISTAKES,
@@ -20,6 +21,8 @@ import {
   decodeCustomBoardHash,
   encodeDiscussionHash,
   decodeDiscussionHash,
+  normalizePlayerGroups,
+  normalizePlayerGroupNames,
   getDailyBoardIndex,
   evaluateGuess,
   calculateScore,
@@ -189,12 +192,15 @@ test('Custom board URL hash encode/decode round-trip works and rejects bad hashe
   assert.equal(decodeCustomBoardHash(''), null);
 });
 
-test('Discussion board URL hash round-trip preserves words, players, marks, and proposed groups', () => {
+test('Discussion board URL hash round-trip preserves words, players, and per-player groups', () => {
   const words = CURATED_BOARDS[0].groups.flatMap((g) => g.words);
   assert.equal(validateDiscussionWords(words).ok, true);
 
   const groups = [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, null, null, 3, 3, 3, 3];
   const groupNames = ['פירות הדר', 'קפה', 'בית', 'כוכב'];
+  const playerGroups = [groups, [1, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 2],
+    Array(16).fill(null), Array(16).fill(null)];
+  const playerGroupNames = [groupNames, ['', 'שלי', '', ''], ['', '', '', ''], ['', '', '', '']];
 
   const hash = encodeDiscussionHash({
     title: 'סיעור מוחות משפחתי',
@@ -202,13 +208,8 @@ test('Discussion board URL hash round-trip preserves words, players, marks, and 
     date: '2026-12-18',
     words,
     players: ['דנה', 'אורי', 'מאיה', 'גיא'],
-    marks: {
-      0: [0, 2],
-      5: [1],
-      15: [3]
-    },
-    groups,
-    groupNames
+    playerGroups,
+    playerGroupNames
   });
   assert.ok(hash.startsWith('#discuss='));
 
@@ -219,12 +220,8 @@ test('Discussion board URL hash round-trip preserves words, players, marks, and 
   assert.equal(decoded.date, '2026-12-18');
   assert.deepEqual(decoded.words, words);
   assert.deepEqual(decoded.players, ['דנה', 'אורי', 'מאיה', 'גיא']);
-  assert.deepEqual(decoded.marks[0], [0, 2]);
-  assert.deepEqual(decoded.marks[5], [1]);
-  assert.deepEqual(decoded.marks[15], [3]);
-  assert.deepEqual(decoded.marks[1], []);
-  assert.deepEqual(decoded.groups, groups);
-  assert.deepEqual(decoded.groupNames, groupNames);
+  assert.deepEqual(decoded.playerGroups, playerGroups);
+  assert.deepEqual(decoded.playerGroupNames, playerGroupNames);
 
   // Storage key is deterministic and invariant to tile order
   const keyA = computeBoardStorageKey(words);
@@ -237,8 +234,8 @@ test('Discussion board URL hash round-trip preserves words, players, marks, and 
     source: decoded.source,
     words: decoded.words,
     players: decoded.players,
-    groups: decoded.groups,
-    groupNames: decoded.groupNames,
+    groups: decoded.playerGroups[0],
+    groupNames: decoded.playerGroupNames[0],
     elapsedSeconds: 125
   });
   assert.ok(summary.includes('02:05'));
@@ -319,6 +316,53 @@ test('Visitor-time board selection: France never sees tomorrow early, Auckland s
   assert.equal(pickDefaultBoard(boards.slice(0, 2), getVisitorDateKey(beforeIsraelMidnight, 'Pacific/Auckland')).date, '2026-12-18');
 });
 
+
+test('Legacy shared groups migrate to player 0; normalize helpers are strict', () => {
+  const legacy = [0, 1, null, 9, -1, 'x', 3, null, null, null, null, null, null, null, null, 2];
+  const rows = normalizePlayerGroups(null, legacy);
+  assert.deepEqual(rows[0], [0, 1, null, null, null, null, 3, null, null, null, null, null, null, null, null, 2]);
+  assert.deepEqual(rows[1], Array(16).fill(null));
+  assert.deepEqual(normalizePlayerGroupNames(null, ['א', '', 'ג', ''])[0], ['א', '', 'ג', '']);
+  // Old hash payload (g/gn/m) still decodes into player 0.
+  const words = CURATED_BOARDS[0].groups.flatMap((g) => g.words);
+  const oldPayload = { v: 1, t: 'ישן', w: words, p: ['א', 'ב', 'ג', 'ד'], m: { 0: [1] },
+    g: [0, 0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 3], gn: ['צהוב שלי', '', '', ''] };
+  const decoded = decodeDiscussionHash(`#discuss=${utf8ToBase64Url(JSON.stringify(oldPayload))}`);
+  assert.equal(decoded.playerGroups[0][0], 0);
+  assert.equal(decoded.playerGroups[0][15], 3);
+  assert.equal(decoded.playerGroupNames[0][0], 'צהוב שלי');
+  assert.deepEqual(decoded.playerGroups[1], Array(16).fill(null));
+});
+
+test('Worker room logic: each player mutates only their own row', () => {
+  const words = CURATED_BOARDS[0].groups.flatMap((g) => g.words);
+  const room = createInitialRoomState({ roomId: 'x'.repeat(16), words, title: 't', source: 's', date: '2026-12-18' });
+  // A assigns 2 yellow + names it; B assigns 1 green.
+  assert.equal(applyClientMessage(room, 0, { type: 'setMyGroup', tileIndex: 0, groupId: 0 }).ok, true);
+  assert.equal(applyClientMessage(room, 0, { type: 'setMyGroup', tileIndex: 1, groupId: 0 }).ok, true);
+  assert.equal(applyClientMessage(room, 0, { type: 'setMyGroupName', groupId: 0, name: 'הדרים' }).ok, true);
+  assert.equal(applyClientMessage(room, 1, { type: 'setMyGroup', tileIndex: 0, groupId: 1 }).ok, true);
+  // B trying every legacy/shared route only touches B's row, never A's.
+  applyClientMessage(room, 1, { type: 'setGroupLegacy', tileIndex: 1, groupId: 2 });
+  applyClientMessage(room, 1, { type: 'toggleMark', tileIndex: 2 });
+  assert.deepEqual(room.playerGroups[0].slice(0, 3), [0, 0, null]);
+  assert.deepEqual(room.playerGroups[1].slice(0, 3), [1, 2, 0]);
+  assert.equal(room.playerGroupNames[0][0], 'הדרים');
+  assert.equal(room.playerGroupNames[1][0], '');
+  // Group cap is per player.
+  for (const i of [2, 3]) applyClientMessage(room, 0, { type: 'setMyGroup', tileIndex: i, groupId: 0 });
+  const full = applyClientMessage(room, 0, { type: 'setMyGroup', tileIndex: 4, groupId: 0 });
+  assert.equal(full.ok, false); assert.equal(full.code, 'GROUP_FULL');
+  assert.equal(applyClientMessage(room, 1, { type: 'setMyGroup', tileIndex: 4, groupId: 0 }).ok, true);
+  // clearAll rejected; clear mine only clears mine.
+  assert.equal(applyClientMessage(room, 1, { type: 'clearAll' }).ok, false);
+  applyClientMessage(room, 1, { type: 'clearMyAssignments' });
+  assert.deepEqual(room.playerGroups[1], Array(16).fill(null));
+  assert.equal(room.playerGroups[0].filter((g) => g === 0).length, 4);
+  const pub = toPublicRoomState(room);
+  assert.deepEqual(pub.playerGroups[0].slice(0, 2), [0, 0]);
+  assert.deepEqual(pub.marks[0], [0]);
+});
 
 let passed = 0;
 for (const t of tests) {

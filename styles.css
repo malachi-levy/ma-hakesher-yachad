@@ -2399,4 +2399,7 @@ body { letter-spacing: -0.01em; }
 .board-date-picker select { order: 2; }
 .board-date-picker .intro-actions { order: 3; }
 
-.group-palette-list:has(.personal-chip[hidden]) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.group-palette-list { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+/* Other players' signs: fill = their group color, border = who they are */
+.other-mark-pill { border: 2px solid; font-weight: 800; padding: 0 5px; }

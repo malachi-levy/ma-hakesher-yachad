@@ -62,7 +62,7 @@ Create a new 48-hour live multiplayer room (`application/json`, body limit 8 KB)
 - Errors: `400` (validation error), `413` (body too large), `415` (non-JSON).
 
 ### `GET /rooms/:id`
-Fetch current room metadata, words, players (with live presence, without private reconnect tokens), marks, and proposed groups.
+Fetch current room metadata, words, players (with live presence, without private reconnect tokens), and `playerGroups`/`playerGroupNames` — each player's own four group colors (`playerGroups[player][tile] = 0..3 | null`). Legacy `groups`/`groupNames`/`marks` mirrors are included for old clients.
 - Response `200`: Room snapshot JSON.
 - Errors: `404` (room not found), `410` (room expired after 48h).
 
@@ -75,11 +75,11 @@ WebSocket upgrade endpoint routed to the `Room` Durable Object (`?token=<reconne
 #### WebSocket Client Messages
 - `{ "type": "ping" }` -> `{ "type": "pong", "ts": ... }`
 - `{ "type": "setName", "name": "..." }` (max 18 chars)
-- `{ "type": "toggleMark", "tileIndex": 0..15 }`
-- `{ "type": "setGroup", "tileIndex": 0..15, "groupId": 0..3 | null }` (max 4 tiles per group)
-- `{ "type": "setGroupName", "groupId": 0..3, "name": "..." }` (max 40 chars)
-- `{ "type": "clearMyMarks" }`
-- `{ "type": "clearAll" }`
+- `{ "type": "setMyGroup", "tileIndex": 0..15, "groupId": 0..3 | null }` — assign a tile in **my own** row only (max 4 tiles per my group). Server enforces own-row: there is no way to mutate another player's row.
+- `{ "type": "setMyGroupName", "groupId": 0..3, "name": "..." }` — name **my own** group (max 40 chars).
+- `{ "type": "clearMyGroup", "groupId": 0..3 }` — clear my own group + its name.
+- `{ "type": "clearMyAssignments" }` — clear all my own assignments.
+- Legacy aliases `setGroup`/`setGroupLegacy`, `setGroupName`/`setGroupNameLegacy`, `toggleMark`, `clearMyMarks` are mapped onto the sender's own row. `clearAll` is rejected (`OWN_ONLY`) — nobody can clear other players' groupings.
 
 *(Undo is client-local only.)*
 

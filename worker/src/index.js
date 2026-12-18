@@ -5,6 +5,7 @@ import {
   applyClientMessage,
   claimOrReconnectPlayer,
   createInitialRoomState,
+  ensurePlayerModel,
   generateRandomId,
   isAllowedOrigin,
   isRoomExpired,
@@ -87,7 +88,7 @@ export class Room {
 
   async getRoom() {
     if (!this.room) {
-      this.room = (await this.state.storage.get('room')) || null;
+      this.room = ensurePlayerModel((await this.state.storage.get('room')) || null);
     }
     return this.room;
   }
