@@ -1545,8 +1545,8 @@ function initBrowserApp() {
     $('btn-discuss-undo').disabled = discussion.undoStack.length === 0 || isLiveMode();
     const shuffleBtn = $('btn-discuss-shuffle');
     if (shuffleBtn) shuffleBtn.disabled = isLiveMode();
-    // In a live room there is no shared group palette / clear-all / shuffle:
-    // everyone changes only their own marks.
+    // Group colors are the main interaction, solo and in a live room
+    // (shared there). Personal marks stay own-only; no clear-all/shuffle live.
     const paletteBar = $('group-palette-bar');
     if (paletteBar) paletteBar.hidden = false;
     // Players row only matters inside a live room (names + counts).
