@@ -1113,6 +1113,15 @@ function initBrowserApp() {
         });
         wrap.appendChild(btn);
       });
+      const tomorrow = new Date(todayKey + 'T12:00:00');
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      const lockBtn = document.createElement('button');
+      lockBtn.type = 'button';
+      lockBtn.className = 'pill-btn';
+      lockBtn.disabled = true;
+      lockBtn.textContent = 'מחר 🔒 נפתח בחצות';
+      lockBtn.title = 'החידה של מחר תופיע כאן בחצות, שעון ישראל';
+      wrap.appendChild(lockBtn);
       picker.hidden = false;
     } catch { /* archive is optional */ }
   }
