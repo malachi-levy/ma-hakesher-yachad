@@ -25,7 +25,7 @@
           </div>
           <div class="brand-text">
             <h1 class="brand-title">מה הקשר? <span class="pro-badge">יחד</span></h1>
-            <p class="brand-subtitle" id="header-context-label">פותרים יחד את הלוח היומי של מה הקשר</p>
+            <p class="brand-subtitle" id="header-context-label">לוח עזר לחשוב יחד לפני שמגישים תשובה בהארץ</p>
           </div>
         </div>
 
@@ -84,6 +84,11 @@
             <button type="button" class="btn btn-primary btn-sm" id="btn-daily-share" hidden>העתק קישור שיתוף</button>
           </div>
         </div>
+        <div class="board-date-picker" id="board-date-picker" hidden aria-label="בחירת תאריך לוח">
+          <span class="small-label">לוח של:</span>
+          <span id="board-date-buttons"></span>
+          <span class="muted small-text">החידה של מחר תופיע כאן בחצות, שעון ישראל. חברים במדינה אחרת יכולים לפתוח חדר מצילום מסך של הלוח אצלם.</span>
+        </div>
 
         <!-- Empty State (shown when daily.json is missing/stale and no board is loaded) -->
         <div class="empty-state-card" id="daily-empty-state" hidden>
@@ -98,8 +103,8 @@
         <section class="import-panel form-card" id="daily-import-panel" hidden aria-label="ייבוא 16 מילים ללוח היומי">
           <div class="import-header">
             <div>
-              <h3 class="import-title">ייבוא לוח לדיון המשותף</h3>
-              <p class="muted small-text">בחרו דרך נוחה להזנת 16 מילים ייחודיות — הכל נשמר מקומית בדפדפן ויוצר קישור שיתוף מיידי.</p>
+              <h3 class="import-title">העלו צילום מסך של החידה</h3>
+              <p class="muted small-text">האתר מזהה את 16 המשבצות והופך אותן ללוח שאפשר לסמן בצבעים — בלי לבזבז ניסיונות במשחק המקורי. אפשר גם להדביק מילים או להזין ידנית.</p>
             </div>
           </div>
 
@@ -113,7 +118,7 @@
               הדבקת 16 מילים
             </button>
             <button type="button" class="import-tab" role="tab" aria-selected="false" aria-controls="import-panel-screenshot" id="import-tab-screenshot" data-import-mode="screenshot">
-              צילום מסך ותמלול
+              צילום מסך — זיהוי אוטומטי
             </button>
             <button type="button" class="import-tab" role="tab" aria-selected="false" aria-controls="import-panel-manual" id="import-tab-manual" data-import-mode="manual">
               הזנה ידנית 4×4
@@ -147,12 +152,21 @@
               <input type="file" id="import-screenshot-file" accept="image/*" class="sr-only-input">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-screenshot-toggle-grid" hidden>הסתר רשת עזר</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-screenshot-clear" hidden>הסר תמונה</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-screenshot-ocr" hidden>זהה מילים מהצילום</button>
+            </div>
+            <div class="validation-box" id="screenshot-ocr-status" aria-live="polite" hidden></div>
+            <div class="ocr-crop-controls" id="ocr-crop-controls" hidden>
+              <p class="small-label">אם הזיהוי פספס, כוונו את גבולות הלוח בצילום ונסו שוב:</p>
+              <label>למעלה <input type="range" id="ocr-crop-top" min="0" max="60" value="0"></label>
+              <label>למטה <input type="range" id="ocr-crop-bottom" min="40" max="100" value="100"></label>
+              <label>ימין <input type="range" id="ocr-crop-right" min="0" max="60" value="0"></label>
+              <label>שמאל <input type="range" id="ocr-crop-left" min="40" max="100" value="100"></label>
             </div>
 
             <div class="screenshot-transcribe-layout">
               <div class="screenshot-preview-col">
                 <div class="screenshot-empty-hint" id="screenshot-empty-hint">
-                  העלו צילום מסך של לוח 4×4 כדי לראות מעליו רשת עזר ממוספרת ולהקליד בקלות כל משבצת.
+                  העלו צילום מסך של לוח 4×4 — הזיהוי האוטומטי ימלא את 16 המילים, ותוכלו לתקן כל משבצת לפני הטעינה.
                 </div>
                 <div class="screenshot-preview-wrap" id="screenshot-preview-wrap" hidden>
                   <img id="screenshot-preview-img" alt="תצוגה מקדימה של צילום המסך שהועלה">
@@ -160,7 +174,7 @@
                 </div>
               </div>
               <div class="screenshot-inputs-col">
-                <p class="small-label">תמלול 16 האריחים לפי הסדר (ימין לשמאל, שורה אחר שורה):</p>
+                <p class="small-label">16 האריחים שזוהו (ימין לשמאל, שורה אחר שורה) — בדקו ותקנו אם צריך:</p>
                 <div class="import-grid-4x4" id="screenshot-word-inputs"></div>
               </div>
             </div>
@@ -187,8 +201,62 @@
           </div>
         </section>
 
+        <!-- Live Room Error / Info Banner (shown if ?room= fails or room is full/expired) -->
+        <div class="live-room-alert" id="live-room-alert" hidden role="alert">
+          <div class="live-room-alert-text" id="live-room-alert-text"></div>
+          <div class="live-room-alert-actions">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-live-alert-local">המשך במצב מקומי</button>
+          </div>
+        </div>
+
         <!-- Collaborative Discussion Board Workspace -->
         <div class="discuss-workspace" id="discuss-workspace" hidden>
+          <!-- Live Multiplayer Room Panel -->
+          <section class="live-room-panel" id="live-room-panel" aria-label="חדר חי עם חברים">
+            <div class="live-room-head">
+              <div class="live-room-title-wrap">
+                <span class="live-room-badge">חדר חי עם חברים</span>
+                <span class="live-status-pill" id="live-status-pill" hidden>
+                  <span class="live-status-dot" aria-hidden="true"></span>
+                  <span id="live-status-text">מתחבר…</span>
+                </span>
+              </div>
+              <div class="live-room-head-actions">
+                <button type="button" class="btn btn-primary" id="btn-open-live-room">
+                  פתיחת חדר חי
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-live-reconnect" hidden>
+                  התחבר מחדש
+                </button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-leave-live-room" hidden>
+                  יציאה למצב מקומי
+                </button>
+              </div>
+            </div>
+
+            <p class="live-room-desc muted small-text" id="live-room-local-desc">
+              חשבו יחד בזמן אמת מכל מכשיר (עד 4 אנשים). כל אחד מסמן בצבע שלו ומשנה רק את הסימונים שלו — אותה מילה יכולה להיות מסומנת בכמה צבעים.
+            </p>
+
+            <div class="live-room-active-body" id="live-room-active-body" hidden>
+              <div class="live-presence-row">
+                <div class="live-self-badge" id="live-self-badge"></div>
+                <div class="live-presence-list" id="live-presence-list" aria-label="שחקנים מחוברים בחדר"></div>
+              </div>
+
+              <div class="live-invite-box" id="live-invite-box">
+                <label for="live-invite-url" class="small-label">קישור הזמנה לחברים (תקף ל-48 שעות):</label>
+                <div class="copy-row live-invite-row">
+                  <input type="text" id="live-invite-url" class="text-input ltr-input" readonly>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-live-copy-invite">העתק קישור</button>
+                  <a class="btn btn-whatsapp btn-sm" id="btn-live-whatsapp" href="#" target="_blank" rel="noopener noreferrer">
+                    שתף בוואטסאפ
+                  </a>
+                </div>
+              </div>
+            </div>
+          </section>
+
           <!-- Session Bar: Timer + Finish Summary -->
           <div class="discuss-session-bar">
             <div class="session-timer-group" role="status" aria-label="טיימר סשן דיון">
@@ -212,7 +280,7 @@
           </div>
 
           <!-- Group Palette Bar (4 group colors to propose groupings) -->
-          <div class="group-palette-bar" aria-label="פלטת קבוצות מוצעות">
+          <div class="group-palette-bar" id="group-palette-bar" aria-label="פלטת קבוצות מוצעות">
             <div class="group-palette-head">
               <span class="field-label">הצעת קבוצות (4 צבעים) — בחרו צבע ולחצו על אריחים לשיוך:</span>
               <button type="button" class="pill-btn is-active" id="btn-mode-player-marks" aria-pressed="true">
@@ -263,7 +331,7 @@
         </div>
 
         <p class="attribution-line">
-          הלוח היומי מתוך <a href="https://www.haaretz.co.il/riddles/" target="_blank" rel="noopener noreferrer">מה הקשר של הארץ</a> • המילים מוזנות מקומית על ידי המשתמשים.
+          לוח עזר בלבד — לא פותר ולא בודק תשובות. החידה מתוך <a href="https://www.haaretz.co.il/riddles/" target="_blank" rel="noopener noreferrer">מה הקשר של הארץ</a> • המילים מוזנות מקומית על ידי המשתמשים.
         </p>
       </section>
 

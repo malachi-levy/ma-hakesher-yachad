@@ -1,3 +1,7 @@
+// Realtime rooms Worker (Cloudflare Workers + Durable Objects, see worker/README.md)
+export const ROOMS_API = 'https://ma-hakesher-rooms.malachi-levy.workers.dev';
+export const PUBLIC_APP_URL = 'https://malachi-levy.github.io/ma-hakesher-yachad/';
+
 export const MAX_MISTAKES = 4;
 export const MAX_HINTS = 2;
 
@@ -744,10 +748,28 @@ function initBrowserApp() {
     timerRunning: true,
     undoStack: [],
     importOpen: false,
-    importMode: 'paste',
+    importMode: 'screenshot',
     boardStatus: 'loading', // 'loading' | 'loaded' | 'empty'
     staleDate: null
   };
+
+  const live = {
+    roomId: null,
+    ws: null,
+    playerIndex: null,
+    players: [], // public player objects from server (claimed/online/name/color)
+    status: 'idle', // 'idle' | 'connecting' | 'connected' | 'disconnected'
+    reconnectAttempts: 0,
+    reconnectTimer: null,
+    pingTimer: null,
+    nameTimer: null,
+    groupNameTimer: null,
+    intentionalClose: false
+  };
+
+  function isLiveMode() {
+    return Boolean(live.roomId);
+  }
 
   function showToast(message, variant = 'default', duration = 2600) {
     const toast = $('toast');
@@ -1056,6 +1078,45 @@ function initBrowserApp() {
     syncTimerLoops();
   }
 
+
+  async function initBoardDatePicker() {
+    const picker = $('board-date-picker');
+    const wrap = $('board-date-buttons');
+    if (!picker || !wrap) return;
+    try {
+      const res = await fetch('./boards.json', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      const todayKey = getJerusalemDateKey();
+      const boards = (Array.isArray(data.boards) ? data.boards : [])
+        .filter((b) => b && typeof b.date === 'string' && b.date <= todayKey && Array.isArray(b.words) && b.words.length === 16)
+        .sort((a, b) => a.date.localeCompare(b.date));
+      if (!boards.length) return;
+      wrap.innerHTML = '';
+      boards.forEach((b) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'pill-btn' + (b.date === discussion.date ? ' is-active' : '');
+        const label = b.date === todayKey ? 'היום' : b.date;
+        btn.textContent = `${label} · ${b.level || ''}`.trim();
+        btn.addEventListener('click', () => {
+          if (isLiveMode()) { showToast('כדי להחליף לוח, צאו קודם מהחדר החי.', 'warn'); return; }
+          loadDiscussionBoard({
+            title: `הלוח היומי · רמה ${b.level || 'בינונית'}`,
+            source: data.source || 'הארץ — מה הקשר',
+            date: b.date,
+            words: b.words,
+            preferSaved: true,
+            updateUrlHash: false
+          });
+          initBoardDatePicker();
+        });
+        wrap.appendChild(btn);
+      });
+      picker.hidden = false;
+    } catch { /* archive is optional */ }
+  }
+
   async function initDailyFromJson() {
     const todayKey = getJerusalemDateKey();
     discussion.date = todayKey;
@@ -1137,6 +1198,88 @@ function initBrowserApp() {
       badge.textContent = String(i + 1);
       cell.appendChild(badge);
       overlay.appendChild(cell);
+    }
+  }
+
+
+  // --- Screenshot OCR: recognize the 16 tiles locally in the browser ---
+  let tesseractLoading = null;
+  function loadTesseract() {
+    if (window.Tesseract) return Promise.resolve(window.Tesseract);
+    if (!tesseractLoading) {
+      tesseractLoading = new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+        s.onload = () => resolve(window.Tesseract);
+        s.onerror = () => reject(new Error('לא הצלחנו לטעון את מנוע הזיהוי. בדקו חיבור לאינטרנט ונסו שוב.'));
+        document.head.appendChild(s);
+      });
+    }
+    return tesseractLoading;
+  }
+
+  function cleanOcrWord(text) {
+    return String(text || '')
+      .replace(/[^\u0590-\u05FFa-zA-Z0-9'\u05F3\u05F4"\- ]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  async function runScreenshotOcr() {
+    const img = $('screenshot-preview-img');
+    const status = $('screenshot-ocr-status');
+    const btn = $('btn-screenshot-ocr');
+    if (!img || !img.src || !img.naturalWidth) {
+      showToast('קודם העלו צילום מסך של הלוח.', 'warn');
+      return;
+    }
+    status.hidden = false;
+    $('ocr-crop-controls').hidden = false;
+    btn.disabled = true;
+    status.className = 'validation-box';
+    status.textContent = 'מזהה את 16 המשבצות… זה יכול לקחת כמה שניות.';
+    try {
+      const Tesseract = await loadTesseract();
+      const worker = await Tesseract.createWorker('heb');
+      try { await worker.setParameters({ tessedit_pageseg_mode: '6' }); } catch (e) { /* older builds */ }
+      const W = img.naturalWidth, H = img.naturalHeight;
+      const top = (Number($('ocr-crop-top').value) / 100) * H;
+      const bottom = (Number($('ocr-crop-bottom').value) / 100) * H;
+      const right = (Number($('ocr-crop-right').value) / 100) * W;
+      const left = (Number($('ocr-crop-left').value) / 100) * W;
+      const boardW = Math.max(40, left - right), boardH = Math.max(40, bottom - top);
+      let found = 0;
+      for (let i = 0; i < 16; i++) {
+        const row = Math.floor(i / 4), colFromRight = i % 4;
+        const cellW = boardW / 4, cellH = boardH / 4;
+        const sx = right + (3 - colFromRight) * cellW;
+        const sy = top + row * cellH;
+        const padX = cellW * 0.06, padY = cellH * 0.10;
+        const canvas = document.createElement('canvas');
+        const scale = 2;
+        canvas.width = Math.max(60, (cellW - padX * 2) * scale);
+        canvas.height = Math.max(40, (cellH - padY * 2) * scale);
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, sx + padX, sy + padY, cellW - padX * 2, cellH - padY * 2, 0, 0, canvas.width, canvas.height);
+        const { data } = await worker.recognize(canvas);
+        const word = cleanOcrWord(data && data.text);
+        const input = $(`screenshot-word-${i}`);
+        if (input && word) { input.value = word; found++; }
+        status.textContent = `מזהה… ${i + 1}/16`;
+      }
+      await worker.terminate();
+      updateGridImportValidation('screenshot-word', 'import-screenshot-status', 'btn-import-screenshot-submit');
+      status.className = found >= 12 ? 'validation-box is-ok' : 'validation-box is-error';
+      status.textContent = found >= 12
+        ? `זוהו ${found}/16 מילים. בדקו את הרשימה, תקנו טעויות, ולחצו "טען ללוח הדיון".`
+        : `זוהו רק ${found}/16 מילים. נסו צילום חד יותר, כוונו את גבולות הלוח למטה, או תקנו ידנית.`;
+    } catch (err) {
+      status.className = 'validation-box is-error';
+      status.textContent = (err && err.message) || 'הזיהוי נכשל. אפשר להקליד את המילים ידנית.';
+    } finally {
+      btn.disabled = false;
     }
   }
 
@@ -1315,7 +1458,18 @@ function initBrowserApp() {
     $('discuss-board-title-display').textContent = discussion.title;
     $('discuss-timer').textContent = formatDuration(discussion.elapsedSeconds);
     $('btn-discuss-timer-toggle').textContent = discussion.timerRunning ? 'השהה' : 'המשך';
-    $('btn-discuss-undo').disabled = discussion.undoStack.length === 0;
+    $('btn-discuss-undo').disabled = discussion.undoStack.length === 0 || isLiveMode();
+    const shuffleBtn = $('btn-discuss-shuffle');
+    if (shuffleBtn) shuffleBtn.disabled = isLiveMode();
+    // In a live room there is no shared group palette / clear-all / shuffle:
+    // everyone changes only their own marks.
+    const paletteBar = $('group-palette-bar');
+    if (paletteBar) paletteBar.hidden = isLiveMode();
+    if (isLiveMode()) discussion.paletteGroup = null;
+    const clearAllBtn = $('btn-discuss-clear-all');
+    if (clearAllBtn) clearAllBtn.hidden = isLiveMode();
+    if (shuffleBtn) shuffleBtn.hidden = isLiveMode();
+    renderLivePanel();
 
     renderDiscussionPlayers();
     renderGroupPalette();
@@ -1346,6 +1500,10 @@ function initBrowserApp() {
       selectBtn.append(swatch, tag);
 
       selectBtn.addEventListener('click', () => {
+        if (isLiveMode() && live.playerIndex !== null && idx !== live.playerIndex) {
+          showToast('בחדר חי כל אחד מסמן בצבע שלו בלבד.', 'warn');
+          return;
+        }
         discussion.activePlayer = idx;
         discussion.paletteGroup = null;
         persistDiscussionState({ syncUrlIfDiscussHash: false });
@@ -1358,12 +1516,20 @@ function initBrowserApp() {
       nameInput.value = discussion.players[idx];
       nameInput.maxLength = 18;
       nameInput.setAttribute('aria-label', `שם משתתף ${idx + 1}`);
+      if (isLiveMode() && live.playerIndex !== null && idx !== live.playerIndex) {
+        nameInput.disabled = true;
+      }
       nameInput.addEventListener('input', (e) => {
         discussion.players[idx] = e.target.value;
         persistDiscussionState();
         renderDiscussionGrid();
+        if (isLiveMode() && idx === live.playerIndex) {
+          clearTimeout(live.nameTimer);
+          live.nameTimer = setTimeout(() => sendLive({ type: 'setName', name: e.target.value }), 450);
+        }
       });
       nameInput.addEventListener('focus', () => {
+        if (isLiveMode() && live.playerIndex !== null && idx !== live.playerIndex) return;
         if (discussion.activePlayer !== idx || discussion.paletteGroup !== null) {
           discussion.activePlayer = idx;
           discussion.paletteGroup = null;
@@ -1498,6 +1664,21 @@ function initBrowserApp() {
   }
 
   function handleDiscussTileClick(tileIdx) {
+    if (isLiveMode()) {
+      if (live.status !== 'connected') {
+        showToast('אין חיבור לחדר כרגע — מנסה להתחבר מחדש.', 'warn');
+        return;
+      }
+      // Live room: each person changes only their own marks.
+      const me = live.playerIndex ?? discussion.activePlayer;
+      const current = discussion.marks[tileIdx];
+      const pos = current.indexOf(me);
+      if (pos === -1) current.push(me); else current.splice(pos, 1);
+      sendLive({ type: 'toggleMark', tileIndex: tileIdx });
+      renderDiscussionWorkspace();
+      return;
+    }
+
     if (discussion.paletteGroup !== null) {
       const targetGroup = discussion.paletteGroup;
       const currentGroup = discussion.groups[tileIdx];
@@ -1530,6 +1711,303 @@ function initBrowserApp() {
     persistDiscussionState();
     renderDiscussionWorkspace();
   }
+
+  /* ------------------ Live Multiplayer Rooms (Cloudflare Worker) ------------------ */
+
+  function liveInviteUrl(roomId) {
+    const origin = window.location.origin && window.location.origin !== 'null' ? window.location.origin : '';
+    const base = origin ? `${origin}${window.location.pathname}` : PUBLIC_APP_URL;
+    return `${base}?room=${encodeURIComponent(roomId)}`;
+  }
+
+  function setLiveStatus(status, text) {
+    live.status = status;
+    const pill = $('live-status-pill');
+    if (!pill) return;
+    pill.hidden = !isLiveMode();
+    pill.className = `live-status-pill is-${status === 'connected' ? 'connected' : status === 'connecting' ? 'connecting' : 'disconnected'}`;
+    $('live-status-text').textContent = text || (status === 'connected' ? 'מחובר' : status === 'connecting' ? 'מתחבר…' : 'מנותק');
+    const reconnectBtn = $('btn-live-reconnect');
+    if (reconnectBtn) reconnectBtn.hidden = !(isLiveMode() && status === 'disconnected');
+  }
+
+  function showLiveAlert(message) {
+    const alertBox = $('live-room-alert');
+    if (!alertBox) return;
+    if (!message) {
+      alertBox.hidden = true;
+      return;
+    }
+    $('live-room-alert-text').textContent = message;
+    alertBox.hidden = false;
+  }
+
+  function renderLivePanel() {
+    const openBtn = $('btn-open-live-room');
+    if (!openBtn) return;
+    const active = isLiveMode();
+    openBtn.hidden = active;
+    $('btn-leave-live-room').hidden = !active;
+    $('live-room-local-desc').hidden = active;
+    $('live-room-active-body').hidden = !active;
+    if (!active) {
+      $('live-status-pill').hidden = true;
+      return;
+    }
+    setLiveStatus(live.status);
+
+    const invite = liveInviteUrl(live.roomId);
+    $('live-invite-url').value = invite;
+    $('btn-live-whatsapp').href = `https://wa.me/?text=${encodeURIComponent(`בואו לפתור יחד את הלוח היומי של מה הקשר: ${invite}`)}`;
+
+    const selfBadge = $('live-self-badge');
+    if (live.playerIndex !== null) {
+      const pc = PLAYER_COLORS[live.playerIndex];
+      selfBadge.style.setProperty('--self-color', pc.hex);
+      const myName = normalizeText(discussion.players[live.playerIndex]) || pc.defaultPlayer;
+      selfBadge.innerHTML = '';
+      const dot = document.createElement('span');
+      dot.className = 'live-self-dot';
+      const label = document.createElement('span');
+      label.textContent = `אתה: ${myName} (${pc.name})`;
+      selfBadge.append(dot, label);
+    } else {
+      selfBadge.textContent = 'מצטרף לחדר…';
+    }
+
+    const list = $('live-presence-list');
+    list.innerHTML = '';
+    const players = live.players.length === 4
+      ? live.players
+      : PLAYER_COLORS.map((pc, idx) => ({ index: idx, name: discussion.players[idx], claimed: false, online: false }));
+    players.forEach((player, idx) => {
+      const pc = PLAYER_COLORS[idx];
+      const pill = document.createElement('span');
+      pill.className = `live-avatar-pill ${player.online ? 'is-online' : 'is-offline'}`;
+      const circle = document.createElement('span');
+      circle.className = 'live-avatar-circle';
+      circle.style.setProperty('--avatar-color', pc.hex);
+      circle.textContent = String(idx + 1);
+      const name = document.createElement('span');
+      name.textContent = player.claimed ? (normalizeText(player.name) || pc.defaultPlayer) : 'מקום פנוי';
+      const state = document.createElement('span');
+      state.className = 'live-avatar-state';
+      pill.append(circle, name, state);
+      pill.title = player.online ? 'מחובר עכשיו' : player.claimed ? 'לא מחובר כרגע' : 'ממתין לשחקן';
+      list.appendChild(pill);
+    });
+  }
+
+  function sendLive(message) {
+    if (live.ws && live.ws.readyState === WebSocket.OPEN) {
+      live.ws.send(JSON.stringify(message));
+      return true;
+    }
+    return false;
+  }
+
+  function applyLiveState(state, { actorIndex = null, event = null } = {}) {
+    if (!state || !Array.isArray(state.words) || state.words.length !== 16) return;
+    discussion.title = normalizeText(state.title) || discussion.title;
+    discussion.source = normalizeText(state.source) || discussion.source;
+    discussion.date = state.date || discussion.date;
+    discussion.words = [...state.words];
+    if (Array.isArray(state.players)) {
+      live.players = state.players;
+      discussion.players = state.players.map((p, i) => normalizeText(p.name) || PLAYER_COLORS[i].defaultPlayer);
+    }
+    if (Array.isArray(state.marks) && state.marks.length === 16) {
+      discussion.marks = state.marks.map((list) => [...list]);
+    }
+    if (Array.isArray(state.groups) && state.groups.length === 16) {
+      discussion.groups = state.groups.map((g) => (Number.isInteger(g) && g >= 0 && g < 4 ? g : null));
+    }
+    if (Array.isArray(state.groupNames) && state.groupNames.length === 4) {
+      discussion.groupNames = state.groupNames.map((n) => normalizeText(n || ''));
+    }
+    discussion.boardStatus = 'loaded';
+    if (live.playerIndex !== null) discussion.activePlayer = live.playerIndex;
+
+    // Avoid stealing focus while the local user types their own name / group name.
+    const activeEl = document.activeElement;
+    const typingOwnName = activeEl && activeEl.classList && activeEl.classList.contains('player-name-input');
+    const typingGroupName = activeEl && activeEl.id === 'group-name-input';
+    if ((event === 'setName' && typingOwnName) || (event === 'setGroupName' && typingGroupName)) {
+      renderLivePanel();
+      renderDiscussionGrid();
+      return;
+    }
+    renderDailyView();
+  }
+
+  function connectLiveRoom(roomId) {
+    live.roomId = roomId;
+    live.intentionalClose = false;
+    setLiveStatus('connecting');
+    renderLivePanel();
+
+    const tokenKey = `mahakesher.roomToken.${roomId}`;
+    let token = '';
+    try { token = window.localStorage.getItem(tokenKey) || ''; } catch { token = ''; }
+    const wsBase = ROOMS_API.replace(/^https:/, 'wss:').replace(/^http:/, 'ws:');
+    const wsUrl = `${wsBase}/rooms/${encodeURIComponent(roomId)}/ws${token ? `?token=${encodeURIComponent(token)}` : ''}`;
+
+    let ws;
+    try {
+      ws = new WebSocket(wsUrl);
+    } catch {
+      setLiveStatus('disconnected');
+      showLiveAlert('לא הצלחנו להתחבר לחדר החי. אפשר להמשיך במצב מקומי או לנסות שוב.');
+      return;
+    }
+    live.ws = ws;
+
+    ws.addEventListener('open', () => {
+      live.reconnectAttempts = 0;
+      clearInterval(live.pingTimer);
+      live.pingTimer = setInterval(() => sendLive({ type: 'ping' }), 25000);
+    });
+
+    ws.addEventListener('message', (event) => {
+      let msg;
+      try { msg = JSON.parse(event.data); } catch { return; }
+      if (msg.type === 'welcome') {
+        live.playerIndex = msg.playerIndex;
+        discussion.activePlayer = msg.playerIndex;
+        if (msg.reconnectToken) {
+          try { window.localStorage.setItem(tokenKey, msg.reconnectToken); } catch { /* ignore */ }
+        }
+        setLiveStatus('connected');
+        showLiveAlert('');
+        applyLiveState(msg.state);
+        showToast('התחברת לחדר החי! שתפו את הקישור עם עד 3 חברים נוספים.', 'success');
+      } else if (msg.type === 'state') {
+        applyLiveState(msg.state, { actorIndex: msg.actorIndex, event: msg.event });
+      } else if (msg.type === 'presence') {
+        if (Array.isArray(msg.players)) {
+          live.players = msg.players;
+          discussion.players = msg.players.map((p, i) => normalizeText(p.name) || PLAYER_COLORS[i].defaultPlayer);
+        }
+        renderLivePanel();
+        renderDiscussionPlayers();
+        renderDiscussionGrid();
+      } else if (msg.type === 'error') {
+        if (msg.code === 'ROOM_FULL' || msg.code === 'ROOM_EXPIRED' || msg.code === 'ROOM_NOT_FOUND') {
+          live.intentionalClose = true;
+          showLiveAlert(msg.message || 'לא ניתן להצטרף לחדר זה.');
+          setLiveStatus('disconnected');
+        } else if (msg.message) {
+          showToast(msg.message, 'warn');
+        }
+      }
+    });
+
+    ws.addEventListener('close', () => {
+      clearInterval(live.pingTimer);
+      if (live.ws === ws) live.ws = null;
+      if (!isLiveMode() || live.intentionalClose) return;
+      setLiveStatus('disconnected');
+      live.reconnectAttempts += 1;
+      const delay = Math.min(15000, 1000 * 2 ** Math.min(live.reconnectAttempts, 4));
+      clearTimeout(live.reconnectTimer);
+      live.reconnectTimer = setTimeout(() => {
+        if (isLiveMode() && !live.intentionalClose) connectLiveRoom(roomId);
+      }, delay);
+    });
+
+    ws.addEventListener('error', () => {
+      // close handler schedules reconnect
+    });
+  }
+
+  async function openLiveRoom() {
+    if (discussion.words.length !== 16) {
+      showToast('אין לוח טעון לפתיחת חדר.', 'warn');
+      return;
+    }
+    const btn = $('btn-open-live-room');
+    btn.disabled = true;
+    btn.textContent = 'פותח חדר…';
+    try {
+      const response = await fetch(`${ROOMS_API}/rooms`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          words: discussion.words,
+          title: discussion.title,
+          source: discussion.source,
+          date: discussion.date
+        })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.roomId) {
+        throw new Error(data.error || `HTTP ${response.status}`);
+      }
+      if (history.replaceState) {
+        history.replaceState(null, '', `${window.location.pathname}?room=${encodeURIComponent(data.roomId)}`);
+      }
+      connectLiveRoom(data.roomId);
+    } catch (err) {
+      showToast(`פתיחת החדר נכשלה: ${err.message || 'שגיאת רשת'}`, 'error', 4000);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'פתיחת חדר חי';
+    }
+  }
+
+  async function joinLiveRoomFromUrl(roomId) {
+    switchView('daily');
+    discussion.boardStatus = 'loading';
+    renderDailyView();
+    try {
+      const response = await fetch(`${ROOMS_API}/rooms/${encodeURIComponent(roomId)}`, { cache: 'no-store' });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.error || 'החדר לא נמצא או שפג תוקפו.');
+      }
+      loadDiscussionBoard({
+        title: data.title,
+        source: data.source,
+        date: data.date || getJerusalemDateKey(),
+        words: data.words,
+        players: Array.isArray(data.players) ? data.players.map((p) => p.name) : undefined,
+        marks: data.marks,
+        groups: data.groups,
+        groupNames: data.groupNames,
+        preferSaved: false,
+        updateUrlHash: false
+      });
+      live.players = Array.isArray(data.players) ? data.players : [];
+      connectLiveRoom(roomId);
+    } catch (err) {
+      showLiveAlert(err.message || 'לא הצלחנו להצטרף לחדר. אפשר להמשיך במצב מקומי עם הלוח היומי.');
+      initDailyFromJson();
+    }
+  }
+
+  function leaveLiveRoom({ reloadDaily = false } = {}) {
+    live.intentionalClose = true;
+    clearTimeout(live.reconnectTimer);
+    clearInterval(live.pingTimer);
+    if (live.ws) {
+      try { live.ws.close(); } catch { /* ignore */ }
+      live.ws = null;
+    }
+    live.roomId = null;
+    live.playerIndex = null;
+    live.players = [];
+    live.status = 'idle';
+    showLiveAlert('');
+    if (history.replaceState) {
+      history.replaceState(null, '', window.location.pathname);
+    }
+    if (reloadDaily) {
+      initDailyFromJson();
+    } else {
+      renderDailyView();
+    }
+  }
+
 
   function renderDiscussionSummaryModal() {
     const body = $('discuss-summary-body');
@@ -2370,6 +2848,17 @@ function initBrowserApp() {
     });
 
     // Daily header & 3-way import events
+    $('btn-open-live-room').addEventListener('click', openLiveRoom);
+    $('btn-leave-live-room').addEventListener('click', () => leaveLiveRoom({ reloadDaily: true }));
+    $('btn-live-reconnect').addEventListener('click', () => {
+      if (live.roomId) connectLiveRoom(live.roomId);
+    });
+    $('btn-live-copy-invite').addEventListener('click', async () => {
+      const copied = await copyTextWithFallback($('live-invite-url').value, null, null);
+      showToast(copied ? 'קישור ההזמנה הועתק!' : 'בחרו את הקישור והעתיקו ידנית.', copied ? 'success' : 'warn');
+    });
+    $('btn-live-alert-local').addEventListener('click', () => leaveLiveRoom({ reloadDaily: true }));
+
     $('btn-toggle-import').addEventListener('click', () => {
       discussion.importOpen = !discussion.importOpen;
       renderDailyView();
@@ -2408,6 +2897,11 @@ function initBrowserApp() {
       $('screenshot-empty-hint').hidden = true;
       $('btn-screenshot-toggle-grid').hidden = false;
       $('btn-screenshot-clear').hidden = false;
+      $('btn-screenshot-ocr').hidden = false;
+      const ocrImg = $('screenshot-preview-img');
+      const startOcr = () => runScreenshotOcr();
+      if (ocrImg.complete && ocrImg.naturalWidth) startOcr();
+      else ocrImg.addEventListener('load', startOcr, { once: true });
       screenshotGridVisible = true;
       $('screenshot-grid-overlay').classList.remove('is-hidden');
       $('btn-screenshot-toggle-grid').textContent = 'הסתר רשת עזר';
@@ -2430,7 +2924,12 @@ function initBrowserApp() {
       $('screenshot-empty-hint').hidden = false;
       $('btn-screenshot-toggle-grid').hidden = true;
       $('btn-screenshot-clear').hidden = true;
+      $('btn-screenshot-ocr').hidden = true;
+      $('screenshot-ocr-status').hidden = true;
+      $('ocr-crop-controls').hidden = true;
     });
+
+    $('btn-screenshot-ocr').addEventListener('click', runScreenshotOcr);
 
     $('btn-import-screenshot-submit').addEventListener('click', () => {
       const check = updateGridImportValidation('screenshot-word', 'import-screenshot-status', 'btn-import-screenshot-submit');
@@ -2501,10 +3000,15 @@ function initBrowserApp() {
 
     $('group-name-input').addEventListener('input', (e) => {
       if (discussion.paletteGroup === null) return;
-      discussion.groupNames[discussion.paletteGroup] = e.target.value;
+      const groupId = discussion.paletteGroup;
+      discussion.groupNames[groupId] = e.target.value;
       persistDiscussionState();
       renderGroupPalette();
       renderDiscussionGrid();
+      if (isLiveMode()) {
+        clearTimeout(live.groupNameTimer);
+        live.groupNameTimer = setTimeout(() => sendLive({ type: 'setGroupName', groupId, name: e.target.value }), 450);
+      }
     });
 
     $('btn-assign-active-marks').addEventListener('click', () => {
@@ -2522,12 +3026,16 @@ function initBrowserApp() {
         showToast(`השחקן הפעיל סימן ${markedIndices.length} אריחים — מותר לשייך עד 4 לקבוצה.`, 'warn');
         return;
       }
-      pushDiscussionUndo('שיוך מסומנות לקבוצה');
+      if (!isLiveMode()) pushDiscussionUndo('שיוך מסומנות לקבוצה');
       for (let i = 0; i < 16; i++) {
-        if (discussion.groups[i] === targetGroup) discussion.groups[i] = null;
+        if (discussion.groups[i] === targetGroup && !markedIndices.includes(i)) {
+          discussion.groups[i] = null;
+          if (isLiveMode()) sendLive({ type: 'setGroup', tileIndex: i, groupId: null });
+        }
       }
       for (const idx of markedIndices) {
         discussion.groups[idx] = targetGroup;
+        if (isLiveMode()) sendLive({ type: 'setGroup', tileIndex: idx, groupId: targetGroup });
       }
       persistDiscussionState();
       renderDiscussionWorkspace();
@@ -2537,11 +3045,15 @@ function initBrowserApp() {
     $('btn-clear-active-group').addEventListener('click', () => {
       if (discussion.paletteGroup === null) return;
       const targetGroup = discussion.paletteGroup;
-      pushDiscussionUndo('ניקוי קבוצה');
+      if (!isLiveMode()) pushDiscussionUndo('ניקוי קבוצה');
       for (let i = 0; i < 16; i++) {
-        if (discussion.groups[i] === targetGroup) discussion.groups[i] = null;
+        if (discussion.groups[i] === targetGroup) {
+          discussion.groups[i] = null;
+          if (isLiveMode()) sendLive({ type: 'setGroup', tileIndex: i, groupId: null });
+        }
       }
       discussion.groupNames[targetGroup] = '';
+      if (isLiveMode()) sendLive({ type: 'setGroupName', groupId: targetGroup, name: '' });
       persistDiscussionState();
       renderDiscussionWorkspace();
       showToast(`קבוצת ${GROUP_PALETTE[targetGroup].name} נוקתה.`);
@@ -2558,6 +3070,13 @@ function initBrowserApp() {
     });
 
     $('btn-discuss-clear-player').addEventListener('click', () => {
+      if (isLiveMode()) {
+        discussion.marks = discussion.marks.map((list) => list.filter((p) => p !== live.playerIndex));
+        sendLive({ type: 'clearMyMarks' });
+        renderDiscussionWorkspace();
+        showToast('הסימונים שלך נוקו.');
+        return;
+      }
       pushDiscussionUndo('ניקוי סימוני שחקן');
       discussion.marks = discussion.marks.map((list) => list.filter((p) => p !== discussion.activePlayer));
       persistDiscussionState();
@@ -2566,6 +3085,14 @@ function initBrowserApp() {
     });
 
     $('btn-discuss-clear-all').addEventListener('click', () => {
+      if (isLiveMode()) {
+        discussion.marks = Array.from({ length: 16 }, () => []);
+        discussion.groups = Array(16).fill(null);
+        sendLive({ type: 'clearAll' });
+        renderDiscussionWorkspace();
+        showToast('כל הסימונים והקבוצות נוקו.');
+        return;
+      }
       pushDiscussionUndo('ניקוי כל הסימונים והקבוצות');
       discussion.marks = Array.from({ length: 16 }, () => []);
       discussion.groups = Array(16).fill(null);
@@ -2575,6 +3102,10 @@ function initBrowserApp() {
     });
 
     $('btn-discuss-shuffle').addEventListener('click', () => {
+      if (isLiveMode()) {
+        showToast('בחדר חי סדר המילים קבוע לכולם.', 'warn');
+        return;
+      }
       const paired = discussion.words.map((word, idx) => ({
         word,
         marks: discussion.marks[idx] || [],
@@ -2722,6 +3253,7 @@ function initBrowserApp() {
   // Bootstrap UI
   buildCreatorFormUI();
   buildScreenshotOverlayCells();
+  initBoardDatePicker();
   buildImportGridInputs('screenshot-word-inputs', 'screenshot-word', () =>
     updateGridImportValidation('screenshot-word', 'import-screenshot-status', 'btn-import-screenshot-submit')
   );
@@ -2731,7 +3263,10 @@ function initBrowserApp() {
   wireEvents();
   registerServiceWorker();
 
-  if (!handleUrlHash()) {
+  const roomParam = new URLSearchParams(window.location.search).get('room');
+  if (roomParam) {
+    joinLiveRoomFromUrl(roomParam);
+  } else if (!handleUrlHash()) {
     switchView('daily');
     initDailyFromJson();
   }
