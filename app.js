@@ -1631,7 +1631,7 @@ function initBrowserApp() {
       const label = document.createElement('span');
       label.className = 'group-palette-label';
       const customName = normalizeText(discussion.groupNames[gIdx]);
-      label.textContent = customName || `קבוצה ${gp.name}`;
+      label.textContent = customName || gp.name;
       main.append(swatch, label);
 
       const countPill = document.createElement('span');
@@ -1649,7 +1649,7 @@ function initBrowserApp() {
     });
 
     const editor = $('group-name-editor');
-    if (discussion.paletteGroup === null) {
+    if (discussion.paletteGroup === null || counts[discussion.paletteGroup] === 0) {
       editor.hidden = true;
     } else {
       const gp = GROUP_PALETTE[discussion.paletteGroup];

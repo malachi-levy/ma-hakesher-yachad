@@ -2314,3 +2314,16 @@ body { letter-spacing: -0.01em; }
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--group-color) 45%, transparent);
 }
 .group-palette-head .field-label { font-size: 0.9rem; color: var(--ink); }
+
+/* Compact top: board should start higher on the phone */
+.daily-top-bar { gap: 6px; }
+.board-title { font-size: 1.12rem; margin: 2px 0 0; }
+.daily-badges { gap: 5px; }
+.daily-actions .btn, .daily-top-bar .btn { padding: 6px 12px; font-size: 0.85rem; min-height: 34px; }
+.board-date-picker { padding: 5px 8px; margin: 6px 0; }
+.group-palette-list { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.group-palette-btn { padding: 6px 4px; font-size: 0.8rem; gap: 3px; }
+.group-palette-btn-main { gap: 4px; min-width: 0; }
+.group-palette-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.group-count-pill { padding: 0 4px; font-size: 0.7rem; }
+.group-name-editor { margin-top: 6px; }
