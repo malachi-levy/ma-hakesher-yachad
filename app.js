@@ -1137,6 +1137,8 @@ function initBrowserApp() {
       // The board file keeps a week for every timezone, but the picker only
       // needs the visitor's today and yesterday; older buttons are clutter.
       const boards = allBoards.slice(-2);
+      const tomorrow = (data.boards || []).find((b) => b.date > todayKey);
+      if (tomorrow) boards.push(tomorrow);
       if (!boards.length) return;
       wrap.innerHTML = '';
       boards.forEach((b) => {
@@ -1144,7 +1146,8 @@ function initBrowserApp() {
         btn.type = 'button';
         btn.className = 'pill-btn' + (b.date === discussion.date ? ' is-active' : '');
         const [, mm, dd] = b.date.split('-');
-        btn.textContent = b.date === todayKey ? (b.level ? `היום · ${b.level}` : 'היום') : `${dd}.${mm}`;
+        btn.textContent = b.date === todayKey ? (b.level ? `היום · ${b.level}` : 'היום')
+          : b.date > todayKey ? (b.level ? `מחר · ${b.level}` : 'מחר') : `${dd}.${mm}`;
         btn.title = b.level ? `${b.date} · רמה ${b.level}` : b.date;
         btn.addEventListener('click', () => {
           if (isLiveMode()) { showToast('כדי להחליף לוח, צאו קודם מהחדר החי.', 'warn'); return; }
@@ -1168,7 +1171,7 @@ function initBrowserApp() {
         lockBtn.type = 'button';
         lockBtn.className = 'pill-btn';
         lockBtn.disabled = true;
-        lockBtn.textContent = 'היום 🔒';
+        lockBtn.textContent = 'היום';
         lockBtn.title = 'הלוח של היום אצלך יתווסף לאתר בקרוב';
         wrap.appendChild(lockBtn);
       }
