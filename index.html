@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#3b5bdb" id="theme-color-meta">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%233b5bdb'/%3E%3Crect x='20' y='20' width='38' height='38' rx='10' fill='%23f7d046'/%3E%3Crect x='70' y='20' width='38' height='38' rx='10' fill='%2378c850'/%3E%3Crect x='20' y='70' width='38' height='38' rx='10' fill='%235ca9f8'/%3E%3Crect x='70' y='70' width='38' height='38' rx='10' fill='%23b983ff'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles.css?v=21">
+  <link rel="stylesheet" href="styles.css?v=20">
 </head>
 <body>
   <a class="skip-link" href="#main-content">דלג לתוכן הראשי</a>
@@ -250,21 +250,22 @@
               <span class="field-label">בחר צבע קבוצה, ואז לחץ על מילים</span>
             </div>
             <div class="group-palette-list" id="group-palette-list"></div>
-            <div class="group-name-editor" id="group-name-editor" hidden>
-              <label for="group-name-input" class="small-label" id="group-name-label">שם מוצע לקבוצה:</label>
-              <div class="copy-row">
-                <input type="text" id="group-name-input" class="text-input" placeholder="למשל: פירות הדר / קשר משותף..." maxlength="40">
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-clear-active-group">
-                  נקה קבוצה
-                </button>
-              </div>
-            </div>
           </div>
 
           <!-- 4x4 Collaborative Discussion Grid -->
           <div class="discuss-grid-wrap">
             <div class="word-grid discuss-grid" id="discuss-grid" role="grid" aria-label="לוח דיון שיתופי 4 על 4"></div>
           </div>
+
+            <div class="group-name-editor" id="group-name-editor" hidden>
+              <label for="group-name-input" class="small-label" id="group-name-label">שם מוצע לקבוצה:</label>
+              <div class="copy-row">
+                <input type="text" id="group-name-input" class="text-input" placeholder="שם לקבוצה (לא חובה)" maxlength="40">
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-clear-active-group">
+                  נקה
+                </button>
+              </div>
+            </div>
 
           <!-- Discussion Action Controls -->
           <div class="discuss-actions">
