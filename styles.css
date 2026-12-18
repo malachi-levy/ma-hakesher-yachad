@@ -2178,12 +2178,12 @@ body { letter-spacing: -0.01em; }
 }
 .board-date-picker .muted { flex-basis: 100%; font-size: 0.76rem; }
 
-/* Workspace order: players -> board -> groups -> live room -> actions -> session */
+/* Workspace order: players (live only) -> group colors -> board -> live room -> actions -> session */
 .discuss-workspace { display: flex; flex-direction: column; gap: 12px; }
 .discuss-workspace[hidden] { display: none; }
 .players-bar { order: 1; }
-.discuss-grid-wrap { order: 2; }
-.group-palette-bar { order: 3; }
+.discuss-grid-wrap { order: 3; }
+.group-palette-bar { order: 2; }
 .live-room-panel { order: 4; }
 .discuss-actions { order: 5; }
 .discuss-session-bar { order: 6; }
@@ -2305,3 +2305,12 @@ body { letter-spacing: -0.01em; }
   #board-date-buttons .pill-btn { padding: 5px 9px; font-size: 0.8rem; }
   #visitor-timezone-select { max-width: 118px; font-size: 0.8rem; padding: 5px 7px; }
 }
+
+/* Group colors are the main interaction: big, clear, above the board */
+.group-palette-btn { min-height: 42px; font-weight: 800; }
+.group-palette-btn.is-active {
+  border-color: var(--group-color);
+  background: color-mix(in srgb, var(--group-color) 28%, var(--bg-elevated));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--group-color) 45%, transparent);
+}
+.group-palette-head .field-label { font-size: 0.9rem; color: var(--ink); }

@@ -793,7 +793,7 @@ function initBrowserApp() {
     groups: Array(16).fill(null),
     groupNames: GROUP_PALETTE.map(() => ''),
     activePlayer: 0,
-    paletteGroup: null, // null = player mark mode, 0..3 = group assignment mode
+    paletteGroup: 0, // null = personal mark mode, 0..3 = group color mode (default: first group)
     elapsedSeconds: 0,
     timerRunning: true,
     undoStack: [],
@@ -1096,7 +1096,7 @@ function initBrowserApp() {
       ? groupNames.map((n) => normalizeText(n || ''))
       : GROUP_PALETTE.map(() => '');
     discussion.activePlayer = 0;
-    discussion.paletteGroup = null;
+    discussion.paletteGroup = 0;
     discussion.elapsedSeconds = 0;
     discussion.timerRunning = true;
     discussion.undoStack = [];
@@ -1548,12 +1548,11 @@ function initBrowserApp() {
     // In a live room there is no shared group palette / clear-all / shuffle:
     // everyone changes only their own marks.
     const paletteBar = $('group-palette-bar');
-    if (paletteBar) paletteBar.hidden = isLiveMode();
+    if (paletteBar) paletteBar.hidden = false;
     // Players row only matters inside a live room (names + counts).
     // Solo, it is just clutter above the board.
     const playersBar = $('players-bar');
     if (playersBar) playersBar.hidden = !isLiveMode();
-    if (isLiveMode()) discussion.paletteGroup = null;
     const clearAllBtn = $('btn-discuss-clear-all');
     if (clearAllBtn) clearAllBtn.hidden = isLiveMode();
     if (shuffleBtn) shuffleBtn.hidden = isLiveMode();
@@ -1655,7 +1654,7 @@ function initBrowserApp() {
     } else {
       const gp = GROUP_PALETTE[discussion.paletteGroup];
       editor.hidden = false;
-      $('group-name-label').textContent = `שם מוצע לקבוצת ${gp.name} (${counts[gp.id]}/4):`;
+      $('group-name-label').textContent = `שם לקבוצת ${gp.name} (לא חובה):`;
       $('group-name-input').value = discussion.groupNames[gp.id] || '';
     }
   }
@@ -1725,7 +1724,25 @@ function initBrowserApp() {
         showToast('אין חיבור לחדר כרגע — מנסה להתחבר מחדש.', 'warn');
         return;
       }
-      // Live room: each person changes only their own marks.
+      if (discussion.paletteGroup !== null) {
+        const targetGroup = discussion.paletteGroup;
+        const currentGroup = discussion.groups[tileIdx];
+        if (currentGroup === targetGroup) {
+          discussion.groups[tileIdx] = null;
+          sendLive({ type: 'setGroupLegacy', tileIndex: tileIdx, groupId: null });
+        } else {
+          const currentCount = discussion.groups.filter((g) => g === targetGroup).length;
+          if (currentCount >= 4) {
+            showToast(`בקבוצת ${GROUP_PALETTE[targetGroup].name} יש כבר 4 מילים — הסירו מילה אחת או בחרו צבע אחר.`, 'warn');
+            return;
+          }
+          discussion.groups[tileIdx] = targetGroup;
+          sendLive({ type: 'setGroupLegacy', tileIndex: tileIdx, groupId: targetGroup });
+        }
+        renderDiscussionWorkspace();
+        return;
+      }
+      // Personal mark mode: each person changes only their own marks.
       const me = live.playerIndex ?? discussion.activePlayer;
       const current = discussion.marks[tileIdx];
       const pos = current.indexOf(me);
@@ -3072,11 +3089,11 @@ function initBrowserApp() {
       renderDiscussionGrid();
       if (isLiveMode()) {
         clearTimeout(live.groupNameTimer);
-        live.groupNameTimer = setTimeout(() => sendLive({ type: 'setGroupName', groupId, name: e.target.value }), 450);
+        live.groupNameTimer = setTimeout(() => sendLive({ type: 'setGroupNameLegacy', groupId, name: e.target.value }), 450);
       }
     });
 
-    $('btn-assign-active-marks').addEventListener('click', () => {
+    $('btn-assign-active-marks')?.addEventListener('click', () => {
       if (discussion.paletteGroup === null) return;
       const targetGroup = discussion.paletteGroup;
       const markedIndices = [];
@@ -3095,12 +3112,12 @@ function initBrowserApp() {
       for (let i = 0; i < 16; i++) {
         if (discussion.groups[i] === targetGroup && !markedIndices.includes(i)) {
           discussion.groups[i] = null;
-          if (isLiveMode()) sendLive({ type: 'setGroup', tileIndex: i, groupId: null });
+          if (isLiveMode()) sendLive({ type: 'setGroupLegacy', tileIndex: i, groupId: null });
         }
       }
       for (const idx of markedIndices) {
         discussion.groups[idx] = targetGroup;
-        if (isLiveMode()) sendLive({ type: 'setGroup', tileIndex: idx, groupId: targetGroup });
+        if (isLiveMode()) sendLive({ type: 'setGroupLegacy', tileIndex: idx, groupId: targetGroup });
       }
       persistDiscussionState();
       renderDiscussionWorkspace();
@@ -3114,11 +3131,11 @@ function initBrowserApp() {
       for (let i = 0; i < 16; i++) {
         if (discussion.groups[i] === targetGroup) {
           discussion.groups[i] = null;
-          if (isLiveMode()) sendLive({ type: 'setGroup', tileIndex: i, groupId: null });
+          if (isLiveMode()) sendLive({ type: 'setGroupLegacy', tileIndex: i, groupId: null });
         }
       }
       discussion.groupNames[targetGroup] = '';
-      if (isLiveMode()) sendLive({ type: 'setGroupName', groupId: targetGroup, name: '' });
+      if (isLiveMode()) sendLive({ type: 'setGroupNameLegacy', groupId: targetGroup, name: '' });
       persistDiscussionState();
       renderDiscussionWorkspace();
       showToast(`קבוצת ${GROUP_PALETTE[targetGroup].name} נוקתה.`);
