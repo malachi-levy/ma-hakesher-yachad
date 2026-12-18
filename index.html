@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>מה הקשר? יחד — פתרון יומי משותף ולוח דיון</title>
+  <meta name="description" content="מה הקשר? יחד — פתרון שיתופי של הלוח היומי בקבוצה של עד 4 שחקנים, ייבוא מילים מהיר, לוח דיון בצבעים ולוחות אימון.">
+  <meta name="theme-color" content="#3b5bdb" id="theme-color-meta">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%233b5bdb'/%3E%3Crect x='20' y='20' width='38' height='38' rx='10' fill='%23f7d046'/%3E%3Crect x='70' y='20' width='38' height='38' rx='10' fill='%2378c850'/%3E%3Crect x='20' y='70' width='38' height='38' rx='10' fill='%235ca9f8'/%3E%3Crect x='70' y='70' width='38' height='38' rx='10' fill='%23b983ff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">דלג לתוכן הראשי</a>
+
+  <div class="app-shell">
+    <header class="top-header">
+      <div class="header-inner">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <span class="dot d1"></span>
+            <span class="dot d2"></span>
+            <span class="dot d3"></span>
+            <span class="dot d4"></span>
+          </div>
+          <div class="brand-text">
+            <h1 class="brand-title">מה הקשר? <span class="pro-badge">יחד</span></h1>
+            <p class="brand-subtitle" id="header-context-label">פותרים יחד את הלוח היומי של מה הקשר</p>
+          </div>
+        </div>
+
+        <nav class="primary-nav" aria-label="מצבי האפליקציה">
+          <button type="button" class="nav-tab is-active" data-view="daily" id="nav-daily" aria-current="page">
+            הלוח היומי
+          </button>
+          <button type="button" class="nav-tab" data-view="play" id="nav-play">
+            אימון
+          </button>
+          <button type="button" class="nav-tab" data-view="creator" id="nav-creator">
+            יצירת לוח
+          </button>
+        </nav>
+
+        <div class="header-actions">
+          <button type="button" class="icon-btn" id="btn-stats" aria-label="סטטיסטיקה ושיאי אימון" title="סטטיסטיקה">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/>
+            </svg>
+          </button>
+          <button type="button" class="icon-btn" id="btn-help" aria-label="איך עובדים עם הלוח היומי" title="עזרה">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+            </svg>
+          </button>
+          <button type="button" class="icon-btn" id="btn-theme" aria-label="החלף ערכת צבעים" title="מצב בהיר / כהה">
+            <svg class="icon-sun" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>
+            </svg>
+            <svg class="icon-moon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <div class="toast-region" aria-live="polite" aria-atomic="true">
+      <div class="toast" id="toast" hidden></div>
+    </div>
+
+    <main id="main-content" class="main-container">
+      <!-- DAILY COLLABORATIVE BOARD VIEW (HOME) -->
+      <section id="view-daily" class="view is-active" aria-labelledby="daily-board-title">
+        <div class="daily-top-bar">
+          <div class="daily-meta-block">
+            <div class="daily-badges">
+              <span class="board-badge" id="daily-date-badge">--</span>
+              <span class="board-badge is-accent" id="daily-source-badge">הלוח היומי</span>
+            </div>
+            <h2 class="board-title" id="daily-board-title">טוען את הלוח היומי...</h2>
+          </div>
+          <div class="intro-actions">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-import">ייבוא / החלפת לוח</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-daily-share" hidden>העתק קישור שיתוף</button>
+          </div>
+        </div>
+
+        <!-- Empty State (shown when daily.json is missing/stale and no board is loaded) -->
+        <div class="empty-state-card" id="daily-empty-state" hidden>
+          <div class="empty-state-icon" aria-hidden="true">🧩</div>
+          <h3 class="empty-state-title">עדיין לא הוזן הלוח של היום</h3>
+          <p class="muted" id="daily-empty-desc">
+            הכניסו את 16 המילים של היום מתוך "מה הקשר" באחת משלוש הדרכים למטה כדי להתחיל לסמן ולפתור יחד.
+          </p>
+        </div>
+
+        <!-- 3-Way Import Panel -->
+        <section class="import-panel form-card" id="daily-import-panel" hidden aria-label="ייבוא 16 מילים ללוח היומי">
+          <div class="import-header">
+            <div>
+              <h3 class="import-title">ייבוא לוח לדיון המשותף</h3>
+              <p class="muted small-text">בחרו דרך נוחה להזנת 16 מילים ייחודיות — הכל נשמר מקומית בדפדפן ויוצר קישור שיתוף מיידי.</p>
+            </div>
+          </div>
+
+          <div class="import-title-row">
+            <label for="import-title-input" class="field-label">כותרת הלוח (אופציונלי)</label>
+            <input type="text" id="import-title-input" class="text-input" placeholder="למשל: הלוח היומי — פתרון משפחתי" maxlength="60">
+          </div>
+
+          <div class="import-tabs" role="tablist" aria-label="שיטות ייבוא">
+            <button type="button" class="import-tab is-active" role="tab" aria-selected="true" aria-controls="import-panel-paste" id="import-tab-paste" data-import-mode="paste">
+              הדבקת 16 מילים
+            </button>
+            <button type="button" class="import-tab" role="tab" aria-selected="false" aria-controls="import-panel-screenshot" id="import-tab-screenshot" data-import-mode="screenshot">
+              צילום מסך ותמלול
+            </button>
+            <button type="button" class="import-tab" role="tab" aria-selected="false" aria-controls="import-panel-manual" id="import-tab-manual" data-import-mode="manual">
+              הזנה ידנית 4×4
+            </button>
+          </div>
+
+          <!-- Method A: Paste 16 words -->
+          <div class="import-method-panel" id="import-panel-paste" role="tabpanel" aria-labelledby="import-tab-paste">
+            <label for="import-paste-input" class="field-label">הדביקו 16 מילים (מילה בכל שורה או מופרדות בפסיק)</label>
+            <textarea id="import-paste-input" rows="5" class="text-input" placeholder="מילה ראשונה&#10;מילה שנייה&#10;...&#10;או: מילה 1, מילה 2, מילה 3, ..."></textarea>
+            <div class="import-status-row">
+              <div class="validation-box" id="import-paste-status" aria-live="polite">זוהו 0/16 מילים</div>
+              <div class="import-actions">
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-import-paste-clear">נקה</button>
+                <button type="button" class="btn btn-primary" id="btn-import-paste-submit" disabled>טען ללוח הדיון</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Method B: Screenshot upload + 4x4 overlay guide + 16 inputs -->
+          <div class="import-method-panel" id="import-panel-screenshot" role="tabpanel" aria-labelledby="import-tab-screenshot" hidden>
+            <div class="privacy-note" role="note">
+              <span aria-hidden="true">🔒</span>
+              <span>התמונה נשארת מקומית בדפדפן שלכם ואינה נשלחת או מועלית לשום שרת.</span>
+            </div>
+
+            <div class="screenshot-upload-bar">
+              <label for="import-screenshot-file" class="btn btn-secondary">
+                בחירת צילום מסך מהמכשיר
+              </label>
+              <input type="file" id="import-screenshot-file" accept="image/*" class="sr-only-input">
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-screenshot-toggle-grid" hidden>הסתר רשת עזר</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-screenshot-clear" hidden>הסר תמונה</button>
+            </div>
+
+            <div class="screenshot-transcribe-layout">
+              <div class="screenshot-preview-col">
+                <div class="screenshot-empty-hint" id="screenshot-empty-hint">
+                  העלו צילום מסך של לוח 4×4 כדי לראות מעליו רשת עזר ממוספרת ולהקליד בקלות כל משבצת.
+                </div>
+                <div class="screenshot-preview-wrap" id="screenshot-preview-wrap" hidden>
+                  <img id="screenshot-preview-img" alt="תצוגה מקדימה של צילום המסך שהועלה">
+                  <div class="screenshot-grid-overlay" id="screenshot-grid-overlay" aria-hidden="true"></div>
+                </div>
+              </div>
+              <div class="screenshot-inputs-col">
+                <p class="small-label">תמלול 16 האריחים לפי הסדר (ימין לשמאל, שורה אחר שורה):</p>
+                <div class="import-grid-4x4" id="screenshot-word-inputs"></div>
+              </div>
+            </div>
+
+            <div class="import-status-row">
+              <div class="validation-box" id="import-screenshot-status" aria-live="polite">הוזנו 0/16 מילים ייחודיות</div>
+              <div class="import-actions">
+                <button type="button" class="btn btn-primary" id="btn-import-screenshot-submit" disabled>טען ללוח הדיון</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Method C: Manual 4x4 grid entry -->
+          <div class="import-method-panel" id="import-panel-manual" role="tabpanel" aria-labelledby="import-tab-manual" hidden>
+            <p class="small-label">הזינו 16 מילים ייחודיות ישירות ברשת 4×4:</p>
+            <div class="import-grid-4x4" id="manual-word-inputs"></div>
+            <div class="import-status-row">
+              <div class="validation-box" id="import-manual-status" aria-live="polite">הוזנו 0/16 מילים ייחודיות</div>
+              <div class="import-actions">
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-import-manual-clear">נקה שדות</button>
+                <button type="button" class="btn btn-primary" id="btn-import-manual-submit" disabled>טען ללוח הדיון</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Collaborative Discussion Board Workspace -->
+        <div class="discuss-workspace" id="discuss-workspace" hidden>
+          <!-- Session Bar: Timer + Finish Summary -->
+          <div class="discuss-session-bar">
+            <div class="session-timer-group" role="status" aria-label="טיימר סשן דיון">
+              <span class="hud-label">זמן סשן</span>
+              <span class="hud-value tabular" id="discuss-timer">00:00</span>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-discuss-timer-toggle" aria-label="השהה או המשך טיימר">השהה</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-discuss-timer-reset" aria-label="אפס טיימר">אפס</button>
+            </div>
+            <button type="button" class="btn btn-primary" id="btn-discuss-finish">
+              סיימנו ✓
+            </button>
+          </div>
+
+          <!-- Players Bar (up to 4 named players + mark counts) -->
+          <div class="players-bar" aria-label="בחירת משתתף פעיל">
+            <div class="players-bar-head">
+              <span class="field-label">משתתפים (עד 4) — לחצו לבחירת מסמן, ערכו שם ישירות:</span>
+              <span class="discuss-board-name" id="discuss-board-title-display"></span>
+            </div>
+            <div class="players-list" id="discuss-players-list"></div>
+          </div>
+
+          <!-- Group Palette Bar (4 group colors to propose groupings) -->
+          <div class="group-palette-bar" aria-label="פלטת קבוצות מוצעות">
+            <div class="group-palette-head">
+              <span class="field-label">הצעת קבוצות (4 צבעים) — בחרו צבע ולחצו על אריחים לשיוך:</span>
+              <button type="button" class="pill-btn is-active" id="btn-mode-player-marks" aria-pressed="true">
+                מצב סימון שחקן
+              </button>
+            </div>
+            <div class="group-palette-list" id="group-palette-list"></div>
+            <div class="group-name-editor" id="group-name-editor" hidden>
+              <label for="group-name-input" class="small-label" id="group-name-label">שם מוצע לקבוצה:</label>
+              <div class="copy-row">
+                <input type="text" id="group-name-input" class="text-input" placeholder="למשל: פירות הדר / קשר משותף..." maxlength="40">
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-assign-active-marks" title="שייך את האריחים שהשחקן הפעיל סימן לקבוצה זו">
+                  שייך מסומנות
+                </button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-clear-active-group">
+                  נקה קבוצה
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 4x4 Collaborative Discussion Grid -->
+          <div class="discuss-grid-wrap">
+            <div class="word-grid discuss-grid" id="discuss-grid" role="grid" aria-label="לוח דיון שיתופי 4 על 4"></div>
+          </div>
+
+          <!-- Discussion Action Controls -->
+          <div class="discuss-actions">
+            <div class="controls-row">
+              <button type="button" class="btn btn-secondary" id="btn-discuss-undo" disabled>בטל סימון אחרון</button>
+              <button type="button" class="btn btn-secondary" id="btn-discuss-clear-player">נקה הסימונים שלי</button>
+              <button type="button" class="btn btn-ghost" id="btn-discuss-clear-all">נקה הכול</button>
+            </div>
+            <div class="controls-row">
+              <button type="button" class="btn btn-secondary" id="btn-discuss-shuffle">ערבב מיקומים</button>
+              <button type="button" class="btn btn-primary" id="btn-discuss-share">העתק קישור שיתוף</button>
+              <button type="button" class="btn btn-secondary" id="btn-discuss-copy-words">העתק מילים כטקסט</button>
+            </div>
+          </div>
+
+          <div class="share-url-box" id="discuss-link-box" hidden>
+            <label for="discuss-share-url" class="small-label" id="discuss-copy-box-label">קישור ישיר ללוח הדיון (כולל המילים, המשתתפים, הסימונים והקבוצות):</label>
+            <div class="copy-row">
+              <input type="text" id="discuss-share-url" class="text-input ltr-input" readonly>
+              <button type="button" class="btn btn-secondary" id="btn-discuss-copy-again">העתק</button>
+            </div>
+          </div>
+        </div>
+
+        <p class="attribution-line">
+          הלוח היומי מתוך <a href="https://www.haaretz.co.il/riddles/" target="_blank" rel="noopener noreferrer">מה הקשר של הארץ</a> • המילים מוזנות מקומית על ידי המשתמשים.
+        </p>
+      </section>
+
+      <!-- PRACTICE GAME VIEW (SECONDARY) -->
+      <section id="view-play" class="view" hidden aria-labelledby="play-board-title">
+        <div class="mode-toolbar">
+          <div class="mode-pills">
+            <button type="button" class="pill-btn is-active" id="btn-mode-daily">
+              תרגול יומי
+            </button>
+            <button type="button" class="pill-btn" id="btn-mode-random">
+              לוח אקראי
+            </button>
+            <button type="button" class="pill-btn" id="btn-mode-archive">
+              בחירת לוח (<span id="archive-count">8</span>)
+            </button>
+          </div>
+          <div class="board-meta">
+            <span class="board-badge" id="board-source-badge">אימון</span>
+            <h2 class="board-title" id="play-board-title">טוען לוח...</h2>
+          </div>
+        </div>
+
+        <div class="hud-bar" role="status" aria-label="נתוני משחק">
+          <div class="hud-item">
+            <span class="hud-label">טעויות שנותרו</span>
+            <div class="mistakes-dots" id="mistakes-dots" aria-label="4 ניסיונות שנותרו">
+              <span class="m-dot"></span>
+              <span class="m-dot"></span>
+              <span class="m-dot"></span>
+              <span class="m-dot"></span>
+            </div>
+          </div>
+          <div class="hud-item">
+            <span class="hud-label">זמן</span>
+            <span class="hud-value tabular" id="hud-timer">00:00</span>
+          </div>
+          <div class="hud-item">
+            <span class="hud-label">ציון</span>
+            <span class="hud-value tabular" id="hud-score">0</span>
+          </div>
+        </div>
+
+        <div class="status-banner" id="play-status-banner" hidden></div>
+
+        <div class="board-stage">
+          <div class="solved-groups" id="solved-groups" aria-live="polite"></div>
+          <div class="word-grid" id="play-grid" role="grid" aria-label="לוח מילים 4 על 4"></div>
+        </div>
+
+        <div class="play-controls">
+          <div class="controls-row">
+            <button type="button" class="btn btn-primary" id="btn-submit" disabled>
+              בדיקת חיבור (<span id="selected-count">0</span>/4)
+            </button>
+            <button type="button" class="btn btn-secondary" id="btn-deselect" disabled>
+              בטל בחירה
+            </button>
+            <button type="button" class="btn btn-secondary" id="btn-shuffle">
+              ערבב
+            </button>
+          </div>
+          <div class="controls-row controls-secondary">
+            <button type="button" class="btn btn-accent" id="btn-hint">
+              רמז (<span id="hints-left">2</span>)
+            </button>
+            <button type="button" class="btn btn-ghost" id="btn-restart">
+              התחל מחדש
+            </button>
+            <button type="button" class="btn btn-ghost" id="btn-open-discuss-from-board">
+              פתח בלוח דיון
+            </button>
+          </div>
+        </div>
+
+        <section class="result-card" id="result-card" hidden aria-live="polite">
+          <div class="result-header">
+            <div>
+              <h3 class="result-title" id="result-title">כל הכבוד!</h3>
+              <p class="result-subtitle" id="result-subtitle"></p>
+            </div>
+            <div class="result-score-box">
+              <span class="result-score-label">ציון סופי</span>
+              <strong class="result-score-num tabular" id="result-score">0</strong>
+            </div>
+          </div>
+          <div class="result-emoji-grid" id="result-emoji-grid" aria-hidden="true"></div>
+          <div class="result-actions">
+            <button type="button" class="btn btn-primary" id="btn-share-result">
+              העתק תוצאה לשיתוף
+            </button>
+            <button type="button" class="btn btn-secondary" id="btn-play-another">
+              שחק בלוח אקראי נוסף
+            </button>
+          </div>
+          <div class="share-fallback" id="share-fallback" hidden>
+            <label for="share-fallback-text" class="small-label">לא ניתן להעתיק אוטומטית — אפשר להעתיק מכאן:</label>
+            <textarea id="share-fallback-text" rows="5" readonly></textarea>
+          </div>
+        </section>
+      </section>
+
+      <!-- CREATOR VIEW (SECONDARY) -->
+      <section id="view-creator" class="view" hidden aria-labelledby="creator-heading">
+        <div class="panel-intro">
+          <div>
+            <h2 id="creator-heading">יצירת לוח מותאם אישית</h2>
+            <p class="muted">בנו חידה משלכם עם 4 קטגוריות ו-16 מילים ייחודיות, ושתפו קישור ישיר שטוען את הלוח אצל כל חבר ללא שרת.</p>
+          </div>
+          <div class="intro-actions">
+            <button type="button" class="btn btn-ghost" id="btn-creator-sample">מלא דוגמה</button>
+            <button type="button" class="btn btn-ghost" id="btn-creator-clear">נקה הכל</button>
+          </div>
+        </div>
+
+        <form id="creator-form" novalidate>
+          <div class="form-card">
+            <label for="creator-title" class="field-label">שם הלוח</label>
+            <input type="text" id="creator-title" class="text-input" placeholder="למשל: הערב שלנו — חידון משפחתי" maxlength="60" required>
+          </div>
+
+          <div class="creator-groups" id="creator-groups"></div>
+
+          <div class="validation-box" id="creator-validation" aria-live="polite"></div>
+
+          <div class="creator-actions">
+            <button type="submit" class="btn btn-primary" id="btn-creator-play">
+              צור ושחק בלוח עכשיו
+            </button>
+            <button type="button" class="btn btn-secondary" id="btn-creator-copy-link">
+              העתק קישור שיתוף
+            </button>
+          </div>
+
+          <div class="share-url-box" id="creator-link-box" hidden>
+            <label for="creator-share-url" class="small-label">קישור ישיר ללוח המותאם:</label>
+            <div class="copy-row">
+              <input type="text" id="creator-share-url" class="text-input ltr-input" readonly>
+              <button type="button" class="btn btn-secondary" id="btn-creator-copy-again">העתק</button>
+            </div>
+          </div>
+        </form>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <p>
+        מה הקשר? יחד • הלוח היומי מתוך <a href="https://www.haaretz.co.il/riddles/" target="_blank" rel="noopener noreferrer">מה הקשר של הארץ</a> • המילים מוזנות על ידי המשתמשים ופועלות מקומית בדפדפן ללא שרת
+      </p>
+    </footer>
+  </div>
+
+  <!-- DISCUSSION SUMMARY MODAL ('סיימנו') -->
+  <dialog class="modal" id="modal-discuss-summary" aria-labelledby="modal-summary-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="modal-summary-title">סיכום הפתרון המשותף</h2>
+        <button type="button" class="icon-btn modal-close" data-close-modal="modal-discuss-summary" aria-label="סגור">✕</button>
+      </div>
+      <div id="discuss-summary-body" class="summary-body"></div>
+      <div class="modal-foot summary-foot">
+        <button type="button" class="btn btn-primary" id="btn-copy-summary-text">העתק סיכום לשיתוף</button>
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-discuss-summary">חזור ללוח</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ARCHIVE MODAL -->
+  <dialog class="modal" id="modal-archive" aria-labelledby="modal-archive-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="modal-archive-title">ארכיון לוחות האימון</h2>
+        <button type="button" class="icon-btn modal-close" data-close-modal="modal-archive" aria-label="סגור">✕</button>
+      </div>
+      <p class="muted modal-desc">בחרו כל אחד מהלוחות השמורים לתרגול עצמאי. לוחות שפתרתם מסומנים ב-✓.</p>
+      <div class="archive-list" id="archive-list"></div>
+    </div>
+  </dialog>
+
+  <!-- STATS MODAL -->
+  <dialog class="modal" id="modal-stats" aria-labelledby="modal-stats-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="modal-stats-title">סטטיסטיקה ושיאי אימון</h2>
+        <button type="button" class="icon-btn modal-close" data-close-modal="modal-stats" aria-label="סגור">✕</button>
+      </div>
+      <div class="stats-grid" id="stats-grid"></div>
+      <div class="stats-distribution" id="stats-distribution"></div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-stats">אפס סטטיסטיקה</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- HELP MODAL -->
+  <dialog class="modal" id="modal-help" aria-labelledby="modal-help-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="modal-help-title">איך פותרים יחד ב"מה הקשר? יחד"?</h2>
+        <button type="button" class="icon-btn modal-close" data-close-modal="modal-help" aria-label="סגור">✕</button>
+      </div>
+      <div class="help-body">
+        <p>האפליקציה מיועדת לפתרון משותף של הלוח היומי בקבוצה של עד <strong>4 משתתפים</strong> על מסך אחד או דרך קישור משותף.</p>
+        <h3>1. הלוח היומי וייבוא מילים</h3>
+        <ul class="help-list">
+          <li>בטעינה נבדק קובץ <code>daily.json</code> אם הוא תואם לתאריך של היום בישראל (Asia/Jerusalem).</li>
+          <li>אם טרם הוזן לוח להיום — אפשר לייבא 16 מילים בהדבקה מהירה, בתמלול מצילום מסך מקומי עם רשת עזר 4×4, או בהזנה ידנית.</li>
+        </ul>
+        <h3>2. דיון משותף וקבוצות</h3>
+        <ul class="help-list">
+          <li>בחרו משתתף פעיל (אפשר לשנות שמות ישירות) ולחצו על אריחים כדי לסמן או להסיר סימון.</li>
+          <li>כל הסימונים של כולם נשארים גלויים כנקודות ותגיות צבעוניות על האריחים.</li>
+          <li>עברו לפלטת הצבעים של <strong>הצעת קבוצות</strong> כדי לצבוע 4 קבוצות מוצעות, להוסיף להן שם קשר, וללחוץ <strong>סיימנו ✓</strong> לקבלת סיכום מסודר.</li>
+        </ul>
+        <h3>3. אימון ויצירת לוח</h3>
+        <p class="muted">בלשונית <strong>אימון</strong> תוכלו לשחק בלוחות תרגול מוכנים, ובלשונית <strong>יצירת לוח</strong> לבנות חידה מותאמת ולשתף קישור.</p>
+      </div>
+    </div>
+  </dialog>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

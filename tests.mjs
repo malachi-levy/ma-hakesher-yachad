@@ -1,0 +1,309 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {
+  CURATED_BOARDS,
+  MAX_MISTAKES,
+  validateBoard,
+  validateDiscussionWords,
+  validateDailyJson,
+  isDailyJsonToday,
+  getJerusalemDateKey,
+  parseImportWords,
+  computeBoardStorageKey,
+  buildDiscussionSummaryText,
+  utf8ToBase64Url,
+  base64UrlToUtf8,
+  encodeCustomBoardHash,
+  decodeCustomBoardHash,
+  encodeDiscussionHash,
+  decodeDiscussionHash,
+  getDailyBoardIndex,
+  evaluateGuess,
+  calculateScore,
+  buildShareSummary
+} from './app.js';
+
+const tests = [];
+function test(name, fn) {
+  tests.push({ name, fn });
+}
+
+test('Curated boards count is at least 6 and each board is strictly valid', () => {
+  assert.ok(Array.isArray(CURATED_BOARDS), 'CURATED_BOARDS must be an array');
+  assert.ok(CURATED_BOARDS.length >= 6, `Expected at least 6 boards, found ${CURATED_BOARDS.length}`);
+
+  const seenIds = new Set();
+  for (const board of CURATED_BOARDS) {
+    assert.ok(board.id && typeof board.id === 'string', 'Board must have an id');
+    assert.ok(!seenIds.has(board.id), `Duplicate board id: ${board.id}`);
+    seenIds.add(board.id);
+
+    assert.ok(board.title && board.title.trim().length > 0, `Board ${board.id} missing title`);
+    assert.equal(board.groups.length, 4, `Board ${board.id} must have exactly 4 groups`);
+
+    const allWords = new Set();
+    const levels = new Set();
+    for (const group of board.groups) {
+      assert.ok(group.name && group.name.trim().length > 0, `Board ${board.id} group missing name`);
+      assert.ok(group.color, `Board ${board.id} group missing color`);
+      assert.ok(!levels.has(group.level), `Board ${board.id} duplicate level ${group.level}`);
+      levels.add(group.level);
+
+      assert.equal(group.words.length, 4, `Board ${board.id} group "${group.name}" must have 4 words`);
+      const groupUnique = new Set(group.words.map((w) => w.trim()));
+      assert.equal(groupUnique.size, 4, `Board ${board.id} group "${group.name}" has duplicate words`);
+
+      for (const word of group.words) {
+        assert.ok(word.trim().length > 0, `Board ${board.id} contains empty word`);
+        assert.ok(!allWords.has(word.trim()), `Board ${board.id} duplicate word across groups: ${word}`);
+        allWords.add(word.trim());
+      }
+    }
+
+    assert.equal(allWords.size, 16, `Board ${board.id} must have 16 unique words total`);
+    const check = validateBoard(board);
+    assert.equal(check.ok, true, `validateBoard failed for ${board.id}: ${check.error}`);
+  }
+});
+
+test('validateBoard rejects invalid boards (duplicate words, missing title, wrong counts)', () => {
+  const valid = structuredClone(CURATED_BOARDS[0]);
+
+  const dupWordBoard = structuredClone(valid);
+  dupWordBoard.groups[1].words[0] = dupWordBoard.groups[0].words[0];
+  assert.equal(validateBoard(dupWordBoard).ok, false);
+
+  const emptyTitleBoard = structuredClone(valid);
+  emptyTitleBoard.title = '   ';
+  assert.equal(validateBoard(emptyTitleBoard).ok, false);
+
+  const threeGroups = structuredClone(valid);
+  threeGroups.groups.pop();
+  assert.equal(validateBoard(threeGroups).ok, false);
+});
+
+test('daily.json exists and passes strict validateDailyJson shape validation', () => {
+  const raw = JSON.parse(fs.readFileSync(new URL('./daily.json', import.meta.url), 'utf8'));
+  const check = validateDailyJson(raw);
+  assert.equal(check.ok, true, `daily.json validation failed: ${check.error}`);
+  assert.equal(check.normalized.date, '2026-12-18');
+  assert.equal(check.normalized.source, 'הארץ — מה הקשר');
+  assert.equal(check.normalized.words.length, 16);
+});
+
+test('validateDailyJson rejects invalid shapes, bad dates, missing fields, and duplicate words', () => {
+  const baseWords = CURATED_BOARDS[0].groups.flatMap((g) => g.words);
+  const valid = {
+    date: '2026-12-18',
+    source: 'הארץ — מה הקשר',
+    title: 'לוח יומי',
+    words: baseWords
+  };
+  assert.equal(validateDailyJson(valid).ok, true);
+
+  assert.equal(validateDailyJson(null).ok, false);
+  assert.equal(validateDailyJson([]).ok, false);
+  assert.equal(validateDailyJson({ ...valid, date: '18-12-2026' }).ok, false);
+  assert.equal(validateDailyJson({ ...valid, date: '2026-02-30' }).ok, false);
+  assert.equal(validateDailyJson({ ...valid, source: '  ' }).ok, false);
+  assert.equal(validateDailyJson({ ...valid, title: '' }).ok, false);
+  assert.equal(validateDailyJson({ ...valid, words: baseWords.slice(0, 15) }).ok, false);
+
+  const dupWords = [...baseWords];
+  dupWords[15] = dupWords[0];
+  assert.equal(validateDailyJson({ ...valid, words: dupWords }).ok, false);
+
+  assert.equal(isDailyJsonToday(valid, '2026-12-18'), true);
+  assert.equal(isDailyJsonToday(valid, '2026-12-19'), false);
+  assert.match(getJerusalemDateKey(new Date('2026-12-18T21:30:00Z')), /^2026-12-18$/);
+  assert.match(getJerusalemDateKey(new Date('2026-12-18T22:30:00Z')), /^2026-12-19$/);
+});
+
+test('parseImportWords handles newlines, commas, trimming, empty tokens, and duplicates', () => {
+  const words = CURATED_BOARDS[1].groups.flatMap((g) => g.words);
+
+  // Newlines + extra spaces + blank lines
+  const byLines = parseImportWords(`  ${words.slice(0, 8).join('  \n\n  ')}\r\n${words.slice(8).join('\n')}\n`);
+  assert.equal(byLines.ok, true);
+  assert.equal(byLines.count, 16);
+  assert.equal(byLines.uniqueCount, 16);
+  assert.deepEqual(byLines.duplicates, []);
+  assert.deepEqual(byLines.words, words);
+
+  // Commas & semicolons, preserving spaces inside two-word Hebrew phrases (e.g. "נווה צדק")
+  const byCommas = parseImportWords(` ${words.slice(0, 10).join(' , ')} ; ${words.slice(10).join('، ')} `);
+  assert.equal(byCommas.ok, true);
+  assert.equal(byCommas.words[1], 'נווה צדק');
+
+  // Duplicates
+  const withDups = [...words.slice(0, 15), words[0]];
+  const dupRes = parseImportWords(withDups.join('\n'));
+  assert.equal(dupRes.ok, false);
+  assert.equal(dupRes.count, 16);
+  assert.equal(dupRes.uniqueCount, 15);
+  assert.deepEqual(dupRes.duplicates, [words[0]]);
+
+  // Too few words
+  const tooFew = parseImportWords(words.slice(0, 12).join(','));
+  assert.equal(tooFew.ok, false);
+  assert.equal(tooFew.count, 12);
+
+  // Empty input
+  const empty = parseImportWords('   \n ,  ');
+  assert.equal(empty.ok, false);
+  assert.equal(empty.count, 0);
+});
+
+test('UTF-8 base64url round-trip handles Hebrew and special punctuation', () => {
+  const original = 'מה הקשר? יחד — "קוטג׳", שש-בש & ירושלים!';
+  const encoded = utf8ToBase64Url(original);
+  assert.ok(!/[+/=]/.test(encoded), 'base64url must not contain +, /, or =');
+  assert.equal(base64UrlToUtf8(encoded), original);
+});
+
+test('Custom board URL hash encode/decode round-trip works and rejects bad hashes', () => {
+  const customBoard = {
+    title: 'לוח בדיקה "מיוחד" — תשפ״ז',
+    groups: [
+      { level: 1, name: 'צבעים', words: ['אדום', 'כחול', 'ירוק', 'צהוב'] },
+      { level: 2, name: 'כלי נגינה', words: ['פסנתר', 'כינור', 'תוף', 'נבל'] },
+      { level: 3, name: 'ערים', words: ['חיפה', 'אילת', 'צפת', 'אשדוד'] },
+      { level: 4, name: 'באים אחרי "קוטג׳"', words: ['גבינה', 'שכונה', 'טעם', 'בית'] }
+    ]
+  };
+
+  const hash = encodeCustomBoardHash(customBoard);
+  assert.ok(hash.startsWith('#board='));
+
+  const decoded = decodeCustomBoardHash(hash);
+  assert.ok(decoded, 'Decoded board should not be null');
+  assert.equal(decoded.title, customBoard.title);
+  assert.equal(decoded.isCustom, true);
+  assert.deepEqual(decoded.groups.map((g) => g.words), customBoard.groups.map((g) => g.words));
+
+  assert.equal(decodeCustomBoardHash('#board=not-valid-base64!!!'), null);
+  assert.equal(decodeCustomBoardHash('#other=abc'), null);
+  assert.equal(decodeCustomBoardHash(''), null);
+});
+
+test('Discussion board URL hash round-trip preserves words, players, marks, and proposed groups', () => {
+  const words = CURATED_BOARDS[0].groups.flatMap((g) => g.words);
+  assert.equal(validateDiscussionWords(words).ok, true);
+
+  const groups = [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, null, null, 3, 3, 3, 3];
+  const groupNames = ['פירות הדר', 'קפה', 'בית', 'כוכב'];
+
+  const hash = encodeDiscussionHash({
+    title: 'סיעור מוחות משפחתי',
+    source: 'הארץ — מה הקשר',
+    date: '2026-12-18',
+    words,
+    players: ['דנה', 'אורי', 'מאיה', 'גיא'],
+    marks: {
+      0: [0, 2],
+      5: [1],
+      15: [3]
+    },
+    groups,
+    groupNames
+  });
+  assert.ok(hash.startsWith('#discuss='));
+
+  const decoded = decodeDiscussionHash(hash);
+  assert.ok(decoded);
+  assert.equal(decoded.title, 'סיעור מוחות משפחתי');
+  assert.equal(decoded.source, 'הארץ — מה הקשר');
+  assert.equal(decoded.date, '2026-12-18');
+  assert.deepEqual(decoded.words, words);
+  assert.deepEqual(decoded.players, ['דנה', 'אורי', 'מאיה', 'גיא']);
+  assert.deepEqual(decoded.marks[0], [0, 2]);
+  assert.deepEqual(decoded.marks[5], [1]);
+  assert.deepEqual(decoded.marks[15], [3]);
+  assert.deepEqual(decoded.marks[1], []);
+  assert.deepEqual(decoded.groups, groups);
+  assert.deepEqual(decoded.groupNames, groupNames);
+
+  // Storage key is deterministic and invariant to tile order
+  const keyA = computeBoardStorageKey(words);
+  const keyB = computeBoardStorageKey([...words].reverse());
+  assert.equal(keyA, keyB);
+
+  const summary = buildDiscussionSummaryText({
+    title: decoded.title,
+    date: decoded.date,
+    source: decoded.source,
+    words: decoded.words,
+    players: decoded.players,
+    groups: decoded.groups,
+    groupNames: decoded.groupNames,
+    elapsedSeconds: 125
+  });
+  assert.ok(summary.includes('02:05'));
+  assert.ok(summary.includes('פירות הדר'));
+  assert.ok(summary.includes('מילים שטרם שויכו (2)'));
+});
+
+test('Daily board selection is deterministic by date and stays within bounds', () => {
+  const idxA = getDailyBoardIndex('2026-12-18', CURATED_BOARDS.length);
+  const idxB = getDailyBoardIndex('2026-12-18', CURATED_BOARDS.length);
+  const idxNext = getDailyBoardIndex('2026-12-19', CURATED_BOARDS.length);
+
+  assert.equal(idxA, idxB);
+  assert.ok(idxA >= 0 && idxA < CURATED_BOARDS.length);
+  assert.notEqual(idxA, idxNext);
+});
+
+test('evaluateGuess, calculateScore, and spoiler-free buildShareSummary behave accurately', () => {
+  const board = CURATED_BOARDS[0];
+  const g0 = board.groups[0].words;
+  const g1 = board.groups[1].words;
+
+  const exact = evaluateGuess(g0, board.groups);
+  assert.equal(exact.status, 'match');
+  assert.equal(exact.matchedGroup.level, 1);
+
+  const oneAway = evaluateGuess([g0[0], g0[1], g0[2], g1[0]], board.groups);
+  assert.equal(oneAway.status, 'one_away');
+  assert.equal(oneAway.bestCount, 3);
+
+  const miss = evaluateGuess([g0[0], g0[1], g1[0], g1[1]], board.groups);
+  assert.equal(miss.status, 'miss');
+
+  const score = calculateScore({ solvedCount: 4, mistakes: 1, hintsUsed: 0, elapsedSeconds: 90, won: true });
+  assert.equal(score, 1110);
+
+  const summary = buildShareSummary({
+    title: board.title,
+    sourceLabel: 'תרגול יומי 2026-12-18',
+    won: true,
+    score,
+    elapsedSeconds: 90,
+    mistakes: 1,
+    maxMistakes: MAX_MISTAKES,
+    guessHistory: [
+      { levels: [1, 1, 1, 2] },
+      { levels: [1, 1, 1, 1] }
+    ]
+  });
+
+  assert.ok(summary.includes('🟨🟨🟨🟩'));
+  assert.ok(summary.includes('🟨🟨🟨🟨'));
+  for (const word of g0) {
+    assert.equal(summary.includes(word), false, 'Share summary must not leak puzzle words');
+  }
+});
+
+let passed = 0;
+for (const t of tests) {
+  try {
+    t.fn();
+    passed++;
+    console.log(`PASS: ${t.name}`);
+  } catch (err) {
+    console.error(`FAIL: ${t.name}`);
+    console.error(err);
+    process.exitCode = 1;
+  }
+}
+
+console.log(`\n${passed}/${tests.length} tests passed.`);
