@@ -2860,16 +2860,16 @@ function initBrowserApp() {
 
   function wireEvents() {
     // Nav tabs
-    $('nav-daily').addEventListener('click', () => switchView('daily'));
-    $('nav-play').addEventListener('click', () => switchView('play'));
-    $('nav-creator').addEventListener('click', () => switchView('creator'));
+    $('nav-daily')?.addEventListener('click', () => switchView('daily'));
+    $('nav-play')?.addEventListener('click', () => switchView('play'));
+    $('nav-creator')?.addEventListener('click', () => switchView('creator'));
 
     // Header actions
     $('btn-theme').addEventListener('click', () => {
       applyTheme(currentTheme === 'dark' ? 'light' : 'dark');
     });
 
-    $('btn-stats').addEventListener('click', () => {
+    $('btn-stats')?.addEventListener('click', () => {
       renderStatsModal();
       openModal('modal-stats');
     });
